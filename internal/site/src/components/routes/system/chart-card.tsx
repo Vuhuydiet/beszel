@@ -116,7 +116,7 @@ export function ChartCard({
 		>
 			<CardHeader className="gap-1.5 relative p-0 mb-3 sm:mb-4">
 				<CardTitle>{title}</CardTitle>
-				<CardDescription>{description}</CardDescription>
+				{description && <CardDescription>{description}</CardDescription>}
 				{cornerEl && <div className="grid sm:justify-end sm:absolute sm:top-0 sm:end-0 my-1 sm:my-0">{cornerEl}</div>}
 			</CardHeader>
 			<div className={cn("ps-0 -me-1 -ms-3.5 relative group", legend ? "h-54 md:h-56" : "h-48 md:h-52")}>

@@ -99,22 +99,29 @@ export function ContainerMemoryChart({
 	dataEmpty,
 	isPodman,
 	memoryConfig,
+	containerName,
 }: {
 	chartData: ChartData
 	grid: boolean
 	dataEmpty: boolean
 	isPodman: boolean
 	memoryConfig: ChartConfig
+	containerName?: string
 }) {
-	const { filter, dataPoints } = useContainerDataPoints(memoryConfig, (key, data) => data[key]?.m ?? null)
+	const singleContainer = containerName !== undefined
+	const { filter, dataPoints } = useContainerDataPoints(
+		memoryConfig,
+		(key, data) => data[key]?.m ?? null,
+		containerName
+	)
 
 	return (
 		<ChartCard
 			empty={dataEmpty}
 			grid={grid}
-			title={dockerOrPodman(t`Docker Memory Usage`, isPodman)}
-			description={t`Memory usage of containers`}
-			cornerEl={<FilterBar />}
+			title={singleContainer ? t`Memory Usage` : dockerOrPodman(t`Docker Memory Usage`, isPodman)}
+			description={singleContainer ? undefined : t`Memory usage of containers`}
+			cornerEl={singleContainer ? null : <FilterBar />}
 		>
 			<AreaChartDefault
 				chartData={chartData}
@@ -128,7 +135,7 @@ export function ContainerMemoryChart({
 					const { value, unit } = formatBytes(item.value, false, Unit.Bytes, true)
 					return `${decimalString(value)} ${unit}`
 				}}
-				showTotal={true}
+				showTotal={!singleContainer}
 				reverseStackOrder={true}
 				filter={filter}
 				truncate={true}

@@ -1,9 +1,10 @@
-import { memo, useState } from "react"
+import { memo, useState, useSyncExternalStore } from "react"
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
 import { compareSemVer, parseSemVer, supportsNetworkMonitors } from "@/lib/utils"
 import { SystemStatus } from "@/lib/enums"
 import type { GPUData } from "@/types"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import InfoBar from "./system/info-bar"
 import { useSystemData } from "./system/use-system-data"
@@ -16,7 +17,6 @@ import { TemperatureChart, FanChart, BatteryChart } from "./system/charts/sensor
 import { WiFiChart } from "./system/charts/wifi-chart"
 import { GpuPowerChart, GpuCharts } from "./system/charts/gpu-charts"
 import {
-	LazyContainersTable,
 	LazyNetworkMonitorsTable,
 	LazyPackageUpdatesTable,
 	LazySmartTable,
@@ -40,13 +40,23 @@ import ContainersTable from "../containers-table/containers-table"
 const SEMVER_0_14_0 = parseSemVer("0.14.0")
 const SEMVER_0_15_0 = parseSemVer("0.15.0")
 
+function subscribeToSectionTab(onChange: () => void) {
+	window.addEventListener("hashchange", onChange)
+	return () => window.removeEventListener("hashchange", onChange)
+}
+
+function getSectionTab() {
+	return window.location.hash === "#containers" ? "containers" : "sections"
+}
+
 export default memo(function SystemDetail({ id }: { id: string }) {
 	const systemData = useSystemData(id)
+	const sectionTab = useSyncExternalStore(subscribeToSectionTab, getSectionTab)
 
 	const {
 		system,
 		systemStats,
-		containerData,
+		chartLoading,
 		chartData,
 		containerChartConfigs,
 		details,
@@ -73,14 +83,17 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	// where the tooltip can go past the bottom of the page if lots of sensors
 	const [pageBottomExtraMargin, setPageBottomExtraMargin] = useState(0)
 	const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({})
+	const [selectedContainer, setSelectedContainer] = useState("")
 
 	if (!system.id) {
 		return null
 	}
 
-	const hasContainers = containerData.length > 0
+	const containerNames = Object.keys(containerChartConfigs.cpu).sort((a, b) => a.localeCompare(b))
+	const hasContainers = containerNames.length > 0
+	const containerName = containerNames.includes(selectedContainer) ? selectedContainer : containerNames[0]
 	const maybeHasSmartData = compareSemVer(chartData.agentVersion, SEMVER_0_15_0) >= 0
-	const hasContainersTable = hasContainers && compareSemVer(chartData.agentVersion, SEMVER_0_14_0) >= 0
+	const supportsContainersTable = compareSemVer(chartData.agentVersion, SEMVER_0_14_0) >= 0
 	const hasSystemd = system.info.sv
 	const hasGpu = hasGpuData || hasGpuPowerData
 	const hasZfs = Object.keys(systemStats.at(-1)?.stats?.z ?? {}).length > 0
@@ -98,6 +111,28 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 
 	// shared chart props
 	const coreProps = { chartData, grid, dataEmpty, showMax, isLongerChart, maxValues }
+
+	function containerPanel(containerName?: string) {
+		const containerProps = { chartData, grid, dataEmpty, isPodman, containerName }
+		return (
+			<>
+				{hasContainers ? (
+					<div className="grid xl:grid-cols-2 gap-4">
+						<ContainerCpuChart {...containerProps} cpuConfig={containerChartConfigs.cpu} />
+						<ContainerMemoryChart {...containerProps} memoryConfig={containerChartConfigs.memory} />
+						<ContainerNetworkChart {...containerProps} networkConfig={containerChartConfigs.network} />
+					</div>
+				) : (
+					!chartLoading && (
+						<p className="px-1 py-2 text-sm text-muted-foreground">
+							<Trans>No container metrics in this time range.</Trans>
+						</p>
+					)
+				)}
+				{supportsContainersTable && <ContainersTable systemId={system.id} />}
+			</>
+		)
+	}
 
 	function sectionedLayout() {
 		function setSectionCollapsed(sectionId: string, collapsed: boolean) {
@@ -172,38 +207,6 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 							<WiFiChart system={system} {...coreProps} />
 						</div>
 						{hasNetworkMonitors && <LazyNetworkMonitorsTable systemId={system.id} />}
-					</>
-				),
-			},
-			{
-				id: "containers",
-				title: <Trans>Containers</Trans>,
-				content: hasContainers && (
-					<>
-						<div className={chartGrid}>
-							<ContainerCpuChart
-								chartData={chartData}
-								grid={grid}
-								dataEmpty={dataEmpty}
-								isPodman={isPodman}
-								cpuConfig={containerChartConfigs.cpu}
-							/>
-							<ContainerMemoryChart
-								chartData={chartData}
-								grid={grid}
-								dataEmpty={dataEmpty}
-								isPodman={isPodman}
-								memoryConfig={containerChartConfigs.memory}
-							/>
-							<ContainerNetworkChart
-								chartData={chartData}
-								grid={grid}
-								dataEmpty={dataEmpty}
-								isPodman={isPodman}
-								networkConfig={containerChartConfigs.network}
-							/>
-						</div>
-						{hasContainersTable && <LazyContainersTable systemId={system.id} />}
 					</>
 				),
 			},
@@ -375,34 +378,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 
 				{hasContainers && (
 					<TabsContent value="containers" forceMount className={activeTab === "containers" ? "contents" : "hidden"}>
-						{mountedTabs.has("containers") && (
-							<>
-								<div className="grid xl:grid-cols-2 gap-4">
-									<ContainerCpuChart
-										chartData={chartData}
-										grid={grid}
-										dataEmpty={dataEmpty}
-										isPodman={isPodman}
-										cpuConfig={containerChartConfigs.cpu}
-									/>
-									<ContainerMemoryChart
-										chartData={chartData}
-										grid={grid}
-										dataEmpty={dataEmpty}
-										isPodman={isPodman}
-										memoryConfig={containerChartConfigs.memory}
-									/>
-									<ContainerNetworkChart
-										chartData={chartData}
-										grid={grid}
-										dataEmpty={dataEmpty}
-										isPodman={isPodman}
-										networkConfig={containerChartConfigs.network}
-									/>
-								</div>
-								{hasContainersTable && <ContainersTable systemId={system.id} />}
-							</>
-						)}
+						{mountedTabs.has("containers") && containerPanel()}
 					</TabsContent>
 				)}
 
@@ -434,7 +410,51 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				details={details}
 			/>
 
-			{displayMode === "tabs" ? tabbedLayout() : sectionedLayout()}
+			{displayMode === "tabs" ? (
+				tabbedLayout()
+			) : (
+				<Tabs
+					value={sectionTab}
+					onValueChange={(tab) => {
+						window.location.hash = tab === "containers" ? "#containers" : ""
+					}}
+					className="contents"
+				>
+					<TabsList aria-label={t`System views`} className="w-full">
+						<TabsTrigger value="sections" className="flex-1">
+							<Trans>Sections</Trans>
+						</TabsTrigger>
+						<TabsTrigger value="containers" className="flex-1">
+							<Trans>Containers</Trans>
+						</TabsTrigger>
+					</TabsList>
+					<TabsContent value="sections" forceMount className={sectionTab === "sections" ? "contents" : "hidden"}>
+						{sectionedLayout()}
+					</TabsContent>
+					<TabsContent value="containers" className="mt-0 grid min-w-0 gap-4 [&_.text-card-title]:text-lg">
+						{hasContainers && (
+							<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+								<label htmlFor="metrics-container" className="text-sm font-medium">
+									<Trans>Container</Trans>
+								</label>
+								<Select value={containerName} onValueChange={setSelectedContainer}>
+									<SelectTrigger id="metrics-container" className="sm:w-72">
+										<SelectValue />
+									</SelectTrigger>
+									<SelectContent>
+										{containerNames.map((name) => (
+											<SelectItem key={name} value={name}>
+												{name}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							</div>
+						)}
+						{containerPanel(containerName)}
+					</TabsContent>
+				</Tabs>
+			)}
 		</div>
 	)
 })

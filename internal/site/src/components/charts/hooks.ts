@@ -107,7 +107,7 @@ export function useYAxisWidth() {
 			clearTimeout(timeout)
 			timeout = setTimeout(() => {
 				document.body.appendChild(div)
-				const width = div.offsetWidth + 20 
+				const width = div.offsetWidth + 20
 				if (width > yAxisWidth) {
 					setYAxisWidth(width)
 				}
@@ -123,9 +123,11 @@ export function useYAxisWidth() {
 export function useContainerDataPoints(
 	chartConfig: ChartConfig,
 	// biome-ignore lint/suspicious/noExplicitAny: container data records have dynamic keys
-	dataFn: (key: string, data: Record<string, any>) => number | null
+	dataFn: (key: string, data: Record<string, any>) => number | null,
+	containerName?: string
 ) {
-	const filter = useStore($containerFilter)
+	const storedFilter = useStore($containerFilter)
+	const filter = containerName === undefined ? storedFilter : ""
 	const { dataPoints, filteredKeys } = useMemo(() => {
 		const filterTerms = filter
 			? filter
@@ -134,7 +136,8 @@ export function useContainerDataPoints(
 					.filter((term) => term.length > 0)
 			: []
 		const filtered = new Set<string>()
-		const points = Object.keys(chartConfig).map((key) => {
+		const keys = containerName === undefined ? Object.keys(chartConfig) : [containerName]
+		const points = keys.map((key) => {
 			const isFiltered = filterTerms.length > 0 && !filterTerms.some((term) => key.toLowerCase().includes(term))
 			if (isFiltered) filtered.add(key)
 			return {
@@ -145,7 +148,7 @@ export function useContainerDataPoints(
 				opacity: isFiltered ? 0.05 : 0.4,
 				strokeOpacity: isFiltered ? 0.1 : 1,
 				activeDot: !isFiltered,
-				stackId: "a",
+				stackId: containerName === undefined ? "a" : undefined,
 			}
 		})
 		return {
@@ -153,7 +156,7 @@ export function useContainerDataPoints(
 			dataPoints: points as DataPoint<Record<string, any>>[],
 			filteredKeys: filtered,
 		}
-	}, [chartConfig, filter])
+	}, [chartConfig, filter, containerName])
 	return { filter, dataPoints, filteredKeys }
 }
 

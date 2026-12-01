@@ -295,13 +295,14 @@ export function useSystemData(id: string) {
 				return
 			}
 
+			// Radix handles arrow keys while focus is inside a tab list.
+			if (!e.shiftKey && e.target instanceof HTMLElement && e.target.closest('[role="tablist"]')) {
+				return
+			}
+
 			// in tabs mode, plain arrows switch tabs, shift+arrows switch systems
 			if (displayMode === "tabs") {
 				if (!e.shiftKey) {
-					// skip if focused in tablist (Radix handles it natively)
-					if (e.target instanceof HTMLElement && e.target.closest('[role="tablist"]')) {
-						return
-					}
 					const tabs = tabsRef.current
 					const currentIdx = tabs.indexOf(activeTab)
 					const nextIdx = isLeft ? (currentIdx - 1 + tabs.length) % tabs.length : (currentIdx + 1) % tabs.length
@@ -366,6 +367,7 @@ export function useSystemData(id: string) {
 		system,
 		systemStats,
 		containerData,
+		chartLoading,
 		chartData,
 		containerChartConfigs,
 		details,

@@ -93,21 +93,28 @@ export function ContainerNetworkChart({
 	dataEmpty,
 	isPodman,
 	networkConfig,
+	containerName,
 }: {
 	chartData: ChartData
 	grid: boolean
 	dataEmpty: boolean
 	isPodman: boolean
 	networkConfig: ChartConfig
+	containerName?: string
 }) {
+	const singleContainer = containerName !== undefined
 	const userSettings = $userSettings.get()
-	const { filter, dataPoints, filteredKeys } = useContainerDataPoints(networkConfig, (key, data) => {
-		const payload = data[key]
-		if (!payload) return null
-		const sent = payload?.b?.[0] ?? (payload?.ns ?? 0) * 1024 * 1024
-		const recv = payload?.b?.[1] ?? (payload?.nr ?? 0) * 1024 * 1024
-		return sent + recv
-	})
+	const { filter, dataPoints, filteredKeys } = useContainerDataPoints(
+		networkConfig,
+		(key, data) => {
+			const payload = data[key]
+			if (!payload) return null
+			const sent = payload.b?.[0] ?? (payload.ns ?? 0) * 1024 * 1024
+			const recv = payload.b?.[1] ?? (payload.nr ?? 0) * 1024 * 1024
+			return sent + recv
+		},
+		containerName
+	)
 
 	const contentFormatter = useMemo(() => {
 		const getRxTxBytes = (record?: { b?: [number, number]; ns?: number; nr?: number }) => {
@@ -157,9 +164,9 @@ export function ContainerNetworkChart({
 		<ChartCard
 			empty={dataEmpty}
 			grid={grid}
-			title={dockerOrPodman(t`Docker Network I/O`, isPodman)}
-			description={t`Network traffic of containers`}
-			cornerEl={<FilterBar />}
+			title={singleContainer ? t`Network I/O` : dockerOrPodman(t`Docker Network I/O`, isPodman)}
+			description={singleContainer ? undefined : t`Network traffic of containers`}
+			cornerEl={singleContainer ? null : <FilterBar />}
 		>
 			<AreaChartDefault
 				chartData={chartData}
@@ -170,7 +177,7 @@ export function ContainerNetworkChart({
 					return `${toFixedFloat(value, value >= 10 ? 0 : 1)} ${unit}`
 				}}
 				contentFormatter={contentFormatter}
-				showTotal={true}
+				showTotal={!singleContainer}
 				reverseStackOrder={true}
 				filter={filter}
 				truncate={true}
