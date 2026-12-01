@@ -422,7 +422,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				>
 					<TabsList aria-label={t`System views`} className="w-full">
 						<TabsTrigger value="sections" className="flex-1">
-							<Trans>Sections</Trans>
+							<Trans>Host</Trans>
 						</TabsTrigger>
 						<TabsTrigger value="containers" className="flex-1">
 							<Trans>Containers</Trans>
