@@ -95,6 +95,17 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 		const hasSensors = dataEmpty || systemStats.some(({ stats }) => stats?.t || stats?.f || stats?.bat || stats?.bats)
 		const sections = [
 			{
+				id: "temperatures",
+				title: <Trans>Temperatures &amp; Sensors</Trans>,
+				content: hasSensors && (
+					<div className={chartGrid}>
+						<TemperatureChart {...coreProps} />
+						<FanChart {...coreProps} />
+						<BatteryChart system={system} {...coreProps} />
+					</div>
+				),
+			},
+			{
 				id: "cpu-memory",
 				title: <Trans>CPU &amp; Memory</Trans>,
 				content: (
@@ -147,17 +158,6 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 						</div>
 						{hasNetworkMonitors && <LazyNetworkMonitorsTable systemId={system.id} />}
 					</>
-				),
-			},
-			{
-				id: "temperatures",
-				title: <Trans>Temperatures &amp; Sensors</Trans>,
-				content: hasSensors && (
-					<div className={chartGrid}>
-						<TemperatureChart {...coreProps} />
-						<FanChart {...coreProps} />
-						<BatteryChart system={system} {...coreProps} />
-					</div>
 				),
 			},
 			{
