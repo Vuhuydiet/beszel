@@ -25,7 +25,15 @@ import {
 	SystemdTable,
 } from "./system/lazy-tables"
 import { LoadAverageChart } from "./system/charts/load-average-chart"
-import { ContainerIcon, CpuIcon, HardDriveIcon, NetworkIcon, PackageIcon, TerminalSquareIcon } from "lucide-react"
+import {
+	ChevronRightIcon,
+	ContainerIcon,
+	CpuIcon,
+	HardDriveIcon,
+	NetworkIcon,
+	PackageIcon,
+	TerminalSquareIcon,
+} from "lucide-react"
 import { GpuIcon } from "../ui/icons"
 import ContainersTable from "../containers-table/containers-table"
 
@@ -64,6 +72,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	// extra margin to add to bottom of page, specifically for temperature chart,
 	// where the tooltip can go past the bottom of the page if lots of sensors
 	const [pageBottomExtraMargin, setPageBottomExtraMargin] = useState(0)
+	const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({})
 
 	if (!system.id) {
 		return null
@@ -91,6 +100,12 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	const coreProps = { chartData, grid, dataEmpty, showMax, isLongerChart, maxValues }
 
 	function sectionedLayout() {
+		function setSectionCollapsed(sectionId: string, collapsed: boolean) {
+			setCollapsedSections((current) =>
+				Boolean(current[sectionId]) === collapsed ? current : { ...current, [sectionId]: collapsed }
+			)
+		}
+
 		const chartGrid = "grid xl:grid-cols-2 gap-4"
 		const hasSensors = dataEmpty || systemStats.some(({ stats }) => stats?.t || stats?.f || stats?.bat || stats?.bats)
 		const sections = [
@@ -218,6 +233,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 						<a
 							key={id}
 							href={`#${id}`}
+							onClick={() => setSectionCollapsed(id, false)}
 							className="rounded-md px-2.5 py-1 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 						>
 							{title}
@@ -225,20 +241,38 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 					))}
 				</nav>
 				<div className="grid min-w-0 gap-7 [&_.text-card-title]:text-lg">
-					{sections.map(({ id, title, content }) => (
-						<section
-							key={id}
-							id={id}
-							tabIndex={-1}
-							aria-labelledby={`${id}-heading`}
-							className="grid min-w-0 scroll-mt-4 gap-4"
-						>
-							<h2 id={`${id}-heading`} className="border-b pb-2 text-2xl font-semibold">
-								{title}
-							</h2>
-							{content}
-						</section>
-					))}
+					{sections.map(({ id, title, content }) => {
+						const expanded = !collapsedSections[id]
+
+						return (
+							<section
+								key={id}
+								id={id}
+								tabIndex={-1}
+								aria-labelledby={`${id}-heading`}
+								className="grid min-w-0 scroll-mt-4 gap-4"
+							>
+								<h2 id={`${id}-heading`} className="border-b pb-2 text-2xl font-semibold">
+									<button
+										type="button"
+										aria-expanded={expanded}
+										aria-controls={`${id}-content`}
+										onClick={() => setSectionCollapsed(id, expanded)}
+										className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-sm text-start hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+									>
+										{title}
+										<ChevronRightIcon
+											aria-hidden="true"
+											className="size-5 shrink-0 text-muted-foreground group-aria-expanded:rotate-90 motion-safe:transition-transform"
+										/>
+									</button>
+								</h2>
+								<div id={`${id}-content`} hidden={!expanded} className="grid min-w-0 gap-4">
+									{content}
+								</div>
+							</section>
+						)
+					})}
 				</div>
 			</>
 		)
