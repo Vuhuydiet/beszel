@@ -222,7 +222,7 @@ export default function InfoBar({
 								onValueChange={(v) => setDisplayMode(v as "default" | "tabs")}
 							>
 								<DropdownMenuRadioItem value="default" onSelect={(e) => e.preventDefault()}>
-									<Trans context="Default system layout option">Default</Trans>
+									<Trans context="System layout option with all sections on one page">Sections</Trans>
 								</DropdownMenuRadioItem>
 								<DropdownMenuRadioItem value="tabs" onSelect={(e) => e.preventDefault()}>
 									<Trans context="Tabs system layout option">Tabs</Trans>

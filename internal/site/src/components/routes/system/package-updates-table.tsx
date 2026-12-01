@@ -297,6 +297,10 @@ export default function PackageUpdatesTable({ systemId, counts }: { systemId: st
 			</CardHeader>
 			{error ? (
 				<p className="px-2 sm:px-1 text-sm text-muted-foreground">{error}</p>
+			) : !rows.length ? (
+				<p className="px-2 sm:px-1 text-sm text-muted-foreground">
+					<Trans>Up to date</Trans>
+				</p>
 			) : (
 				<div className="max-w-full relative overflow-x-auto border rounded-md">
 					<table className="text-sm w-full text-nowrap">
@@ -325,7 +329,7 @@ export default function PackageUpdatesTable({ systemId, counts }: { systemId: st
 							) : (
 								<TableRow>
 									<TableCell colSpan={columns.length} className="h-24 text-center pointer-events-none">
-										{rows.length ? <Trans>No results.</Trans> : <Trans>Up to date</Trans>}
+										<Trans>No results.</Trans>
 									</TableCell>
 								</TableRow>
 							)}
@@ -333,7 +337,7 @@ export default function PackageUpdatesTable({ systemId, counts }: { systemId: st
 					</table>
 				</div>
 			)}
-			{!error && <DataTablePagination table={table} showSelected={false} />}
+			{!error && rows.length > 0 && <DataTablePagination table={table} showSelected={false} />}
 		</Card>
 	)
 }
