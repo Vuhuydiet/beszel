@@ -124,10 +124,11 @@ export function useContainerDataPoints(
 	chartConfig: ChartConfig,
 	// biome-ignore lint/suspicious/noExplicitAny: container data records have dynamic keys
 	dataFn: (key: string, data: Record<string, any>) => number | null,
-	containerName?: string
+	hiddenContainers?: ReadonlySet<string>
 ) {
 	const storedFilter = useStore($containerFilter)
-	const filter = containerName === undefined ? storedFilter : ""
+	const aggregate = hiddenContainers === undefined
+	const filter = aggregate ? storedFilter : ""
 	const { dataPoints, filteredKeys } = useMemo(() => {
 		const filterTerms = filter
 			? filter
@@ -136,7 +137,7 @@ export function useContainerDataPoints(
 					.filter((term) => term.length > 0)
 			: []
 		const filtered = new Set<string>()
-		const keys = containerName === undefined ? Object.keys(chartConfig) : [containerName]
+		const keys = Object.keys(chartConfig).filter((name) => !hiddenContainers?.has(name))
 		const points = keys.map((key) => {
 			const isFiltered = filterTerms.length > 0 && !filterTerms.some((term) => key.toLowerCase().includes(term))
 			if (isFiltered) filtered.add(key)
@@ -145,10 +146,10 @@ export function useContainerDataPoints(
 				// biome-ignore lint/suspicious/noExplicitAny: container data records have dynamic keys
 				dataKey: (data: Record<string, any>) => dataFn(key, data),
 				color: chartConfig[key].color ?? "",
-				opacity: isFiltered ? 0.05 : 0.4,
+				opacity: isFiltered ? 0.05 : aggregate ? 0.4 : 0.12,
 				strokeOpacity: isFiltered ? 0.1 : 1,
 				activeDot: !isFiltered,
-				stackId: containerName === undefined ? "a" : undefined,
+				stackId: aggregate ? "a" : undefined,
 			}
 		})
 		return {
@@ -156,7 +157,7 @@ export function useContainerDataPoints(
 			dataPoints: points as DataPoint<Record<string, any>>[],
 			filteredKeys: filtered,
 		}
-	}, [chartConfig, filter, containerName])
+	}, [chartConfig, filter, aggregate, hiddenContainers])
 	return { filter, dataPoints, filteredKeys }
 }
 

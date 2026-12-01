@@ -4,15 +4,14 @@ import { Trans } from "@lingui/react/macro"
 import { compareSemVer, parseSemVer, supportsNetworkMonitors } from "@/lib/utils"
 import { SystemStatus } from "@/lib/enums"
 import type { GPUData } from "@/types"
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import InfoBar from "./system/info-bar"
 import { useSystemData } from "./system/use-system-data"
-import { CpuChart, ContainerCpuChart } from "./system/charts/cpu-charts"
-import { MemoryChart, ContainerMemoryChart, SwapChart } from "./system/charts/memory-charts"
+import { CpuChart } from "./system/charts/cpu-charts"
+import { MemoryChart, SwapChart } from "./system/charts/memory-charts"
 import { RootDiskCharts, ExtraFsCharts } from "./system/charts/disk-charts"
 import { ZfsCharts } from "./system/charts/storage-pool-charts"
-import { BandwidthChart, ContainerNetworkChart } from "./system/charts/network-charts"
+import { BandwidthChart } from "./system/charts/network-charts"
 import { TemperatureChart, FanChart, BatteryChart } from "./system/charts/sensor-charts"
 import { WiFiChart } from "./system/charts/wifi-chart"
 import { GpuPowerChart, GpuCharts } from "./system/charts/gpu-charts"
@@ -35,7 +34,7 @@ import {
 	TerminalSquareIcon,
 } from "lucide-react"
 import { GpuIcon } from "../ui/icons"
-import ContainersTable from "../containers-table/containers-table"
+import { ContainerPanel } from "./system/container-panel"
 
 const SEMVER_0_14_0 = parseSemVer("0.14.0")
 const SEMVER_0_15_0 = parseSemVer("0.15.0")
@@ -83,15 +82,12 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	// where the tooltip can go past the bottom of the page if lots of sensors
 	const [pageBottomExtraMargin, setPageBottomExtraMargin] = useState(0)
 	const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({})
-	const [selectedContainer, setSelectedContainer] = useState("")
 
 	if (!system.id) {
 		return null
 	}
 
-	const containerNames = Object.keys(containerChartConfigs.cpu).sort((a, b) => a.localeCompare(b))
-	const hasContainers = containerNames.length > 0
-	const containerName = containerNames.includes(selectedContainer) ? selectedContainer : containerNames[0]
+	const hasContainers = Object.keys(containerChartConfigs.cpu).length > 0
 	const maybeHasSmartData = compareSemVer(chartData.agentVersion, SEMVER_0_15_0) >= 0
 	const supportsContainersTable = compareSemVer(chartData.agentVersion, SEMVER_0_14_0) >= 0
 	const hasSystemd = system.info.sv
@@ -111,28 +107,6 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 
 	// shared chart props
 	const coreProps = { chartData, grid, dataEmpty, showMax, isLongerChart, maxValues }
-
-	function containerPanel(containerName?: string) {
-		const containerProps = { chartData, grid, dataEmpty, isPodman, containerName }
-		return (
-			<>
-				{hasContainers ? (
-					<div className="grid xl:grid-cols-2 gap-4">
-						<ContainerCpuChart {...containerProps} cpuConfig={containerChartConfigs.cpu} />
-						<ContainerMemoryChart {...containerProps} memoryConfig={containerChartConfigs.memory} />
-						<ContainerNetworkChart {...containerProps} networkConfig={containerChartConfigs.network} />
-					</div>
-				) : (
-					!chartLoading && (
-						<p className="px-1 py-2 text-sm text-muted-foreground">
-							<Trans>No container metrics in this time range.</Trans>
-						</p>
-					)
-				)}
-				{supportsContainersTable && <ContainersTable systemId={system.id} />}
-			</>
-		)
-	}
 
 	function sectionedLayout() {
 		function setSectionCollapsed(sectionId: string, collapsed: boolean) {
@@ -378,7 +352,18 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 
 				{hasContainers && (
 					<TabsContent value="containers" forceMount className={activeTab === "containers" ? "contents" : "hidden"}>
-						{mountedTabs.has("containers") && containerPanel()}
+						{mountedTabs.has("containers") && (
+							<ContainerPanel
+								systemId={system.id}
+								chartData={chartData}
+								grid={grid}
+								dataEmpty={dataEmpty}
+								isPodman={isPodman}
+								configs={containerChartConfigs}
+								chartLoading={chartLoading}
+								supportsContainersTable={supportsContainersTable}
+							/>
+						)}
 					</TabsContent>
 				)}
 
@@ -432,26 +417,16 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 						{sectionedLayout()}
 					</TabsContent>
 					<TabsContent value="containers" className="mt-0 grid min-w-0 gap-4 [&_.text-card-title]:text-lg">
-						{hasContainers && (
-							<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-								<label htmlFor="metrics-container" className="text-sm font-medium">
-									<Trans>Container</Trans>
-								</label>
-								<Select value={containerName} onValueChange={setSelectedContainer}>
-									<SelectTrigger id="metrics-container" className="sm:w-72">
-										<SelectValue />
-									</SelectTrigger>
-									<SelectContent>
-										{containerNames.map((name) => (
-											<SelectItem key={name} value={name}>
-												{name}
-											</SelectItem>
-										))}
-									</SelectContent>
-								</Select>
-							</div>
-						)}
-						{containerPanel(containerName)}
+						<ContainerPanel
+							systemId={system.id}
+							chartData={chartData}
+							grid={grid}
+							dataEmpty={dataEmpty}
+							isPodman={isPodman}
+							configs={containerChartConfigs}
+							chartLoading={chartLoading}
+							supportsContainersTable={supportsContainersTable}
+						/>
 					</TabsContent>
 				</Tabs>
 			)}

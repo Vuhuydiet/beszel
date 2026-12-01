@@ -62,25 +62,29 @@ export function ContainerCpuChart({
 	dataEmpty,
 	isPodman,
 	cpuConfig,
-	containerName,
+	hiddenContainers,
 }: {
 	chartData: ChartData
 	grid: boolean
 	dataEmpty: boolean
 	isPodman: boolean
 	cpuConfig: ChartConfig
-	containerName?: string
+	hiddenContainers?: ReadonlySet<string>
 }) {
-	const singleContainer = containerName !== undefined
-	const { filter, dataPoints } = useContainerDataPoints(cpuConfig, (key, data) => data[key]?.c ?? null, containerName)
+	const aggregate = hiddenContainers === undefined
+	const { filter, dataPoints } = useContainerDataPoints(
+		cpuConfig,
+		(key, data) => data[key]?.c ?? null,
+		hiddenContainers
+	)
 
 	return (
 		<ChartCard
 			empty={dataEmpty}
 			grid={grid}
-			title={singleContainer ? t`CPU Usage` : dockerOrPodman(t`Docker CPU Usage`, isPodman)}
-			description={singleContainer ? undefined : t`Average CPU utilization of containers`}
-			cornerEl={singleContainer ? null : <FilterBar />}
+			title={aggregate ? dockerOrPodman(t`Docker CPU Usage`, isPodman) : t`CPU Usage`}
+			description={aggregate ? t`Average CPU utilization of containers` : undefined}
+			cornerEl={aggregate ? <FilterBar /> : null}
 		>
 			<AreaChartDefault
 				chartData={chartData}
@@ -88,8 +92,9 @@ export function ContainerCpuChart({
 				dataPoints={dataPoints}
 				tickFormatter={(val) => `${toFixedFloat(val, 2)}%`}
 				contentFormatter={({ value }) => `${decimalString(value)}%`}
-				showTotal={!singleContainer}
-				reverseStackOrder={true}
+				showTotal={aggregate}
+				legend={!aggregate}
+				reverseStackOrder={aggregate}
 				filter={filter}
 				truncate={true}
 				itemSorter={(a, b) => b.value - a.value}

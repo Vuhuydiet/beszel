@@ -93,16 +93,16 @@ export function ContainerNetworkChart({
 	dataEmpty,
 	isPodman,
 	networkConfig,
-	containerName,
+	hiddenContainers,
 }: {
 	chartData: ChartData
 	grid: boolean
 	dataEmpty: boolean
 	isPodman: boolean
 	networkConfig: ChartConfig
-	containerName?: string
+	hiddenContainers?: ReadonlySet<string>
 }) {
-	const singleContainer = containerName !== undefined
+	const aggregate = hiddenContainers === undefined
 	const userSettings = $userSettings.get()
 	const { filter, dataPoints, filteredKeys } = useContainerDataPoints(
 		networkConfig,
@@ -113,7 +113,7 @@ export function ContainerNetworkChart({
 			const recv = payload.b?.[1] ?? (payload.nr ?? 0) * 1024 * 1024
 			return sent + recv
 		},
-		containerName
+		hiddenContainers
 	)
 
 	const contentFormatter = useMemo(() => {
@@ -164,9 +164,9 @@ export function ContainerNetworkChart({
 		<ChartCard
 			empty={dataEmpty}
 			grid={grid}
-			title={singleContainer ? t`Network I/O` : dockerOrPodman(t`Docker Network I/O`, isPodman)}
-			description={singleContainer ? undefined : t`Network traffic of containers`}
-			cornerEl={singleContainer ? null : <FilterBar />}
+			title={aggregate ? dockerOrPodman(t`Docker Network I/O`, isPodman) : t`Network I/O`}
+			description={aggregate ? t`Network traffic of containers` : undefined}
+			cornerEl={aggregate ? <FilterBar /> : null}
 		>
 			<AreaChartDefault
 				chartData={chartData}
@@ -177,8 +177,9 @@ export function ContainerNetworkChart({
 					return `${toFixedFloat(value, value >= 10 ? 0 : 1)} ${unit}`
 				}}
 				contentFormatter={contentFormatter}
-				showTotal={!singleContainer}
-				reverseStackOrder={true}
+				showTotal={aggregate}
+				legend={!aggregate}
+				reverseStackOrder={aggregate}
 				filter={filter}
 				truncate={true}
 				itemSorter={(a, b) => b.value - a.value}
