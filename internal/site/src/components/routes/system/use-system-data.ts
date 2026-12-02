@@ -14,9 +14,10 @@ import {
 	$maxValues,
 	$systems,
 	$userSettings,
-	getUserChartTime,
+	defaultChartTime,
+	getSystemChartTime,
 } from "@/lib/stores"
-import { chartTimeData, listen, parseSemVer } from "@/lib/utils"
+import { chartTimeData, compareSemVer, listen, parseSemVer } from "@/lib/utils"
 import type {
 	ChartData,
 	ContainerStatsRecord,
@@ -30,6 +31,7 @@ import { $router, navigate } from "../../router"
 import { appendData, cache, getStats, makeContainerData, makeContainerPoint } from "./chart-data"
 
 export type SystemData = ReturnType<typeof useSystemData>
+const minRealtimeAgentVersion = parseSemVer("0.13.0")
 
 export function useSystemData(id: string) {
 	const direction = useStore($direction)
@@ -91,7 +93,7 @@ export function useSystemData(id: string) {
 	useEffect(() => {
 		return () => {
 			if (!persistChartTime.current) {
-				$chartTime.set(getUserChartTime())
+				$chartTime.set(getSystemChartTime())
 			}
 			persistChartTime.current = false
 			setSystemStats([])
@@ -116,13 +118,6 @@ export function useSystemData(id: string) {
 			}
 		})
 	}, [id, systems.length])
-
-	// hide 1m chart time if system agent version is less than 0.13.0
-	useEffect(() => {
-		if (parseSemVer(system?.info?.v) < parseSemVer("0.13.0")) {
-			$chartTime.set("1h")
-		}
-	}, [system?.info?.v])
 
 	// fetch system details
 	useEffect(() => {
@@ -151,8 +146,8 @@ export function useSystemData(id: string) {
 		if (!system.id || chartTime !== "1m") {
 			return
 		}
-		if (system.status !== SystemStatus.Up || parseSemVer(system?.info?.v).minor < 13) {
-			$chartTime.set("1h")
+		if (system.status !== SystemStatus.Up || compareSemVer(parseSemVer(system.info?.v), minRealtimeAgentVersion) < 0) {
+			$chartTime.set(defaultChartTime)
 			return
 		}
 		let isFirst = true
