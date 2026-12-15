@@ -144,6 +144,22 @@ export const chartTimeData: ChartTimeData = {
 		format: (timestamp: string) => hourWithMinutes(timestamp),
 		getOffset: (endTime: Date) => timeHour.offset(endTime, -1),
 	},
+	"3h": {
+		type: "10m",
+		expectedInterval: 60_000 * 10,
+		label: () => formatTimeUnit(3, "hour"),
+		ticks: 6,
+		format: (timestamp: string) => hourWithMinutes(timestamp),
+		getOffset: (endTime: Date) => timeHour.offset(endTime, -3),
+	},
+	"6h": {
+		type: "10m",
+		expectedInterval: 60_000 * 10,
+		label: () => formatTimeUnit(6, "hour"),
+		ticks: 6,
+		format: (timestamp: string) => hourWithMinutes(timestamp),
+		getOffset: (endTime: Date) => timeHour.offset(endTime, -6),
+	},
 	"12h": {
 		type: "10m",
 		expectedInterval: 60_000 * 10,
