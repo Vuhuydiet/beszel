@@ -14,9 +14,10 @@ import {
 	$maxValues,
 	$systems,
 	$userSettings,
-	getUserChartTime,
+	defaultChartTime,
+	getSystemChartTime,
 } from "@/lib/stores"
-import { chartTimeData, listen, parseSemVer } from "@/lib/utils"
+import { chartTimeData, compareSemVer, listen, parseSemVer } from "@/lib/utils"
 import type {
 	ChartData,
 	ContainerStatsRecord,
@@ -30,6 +31,7 @@ import { $router, navigate } from "../../router"
 import { appendData, cache, getStats, makeContainerData, makeContainerPoint } from "./chart-data"
 
 export type SystemData = ReturnType<typeof useSystemData>
+const minRealtimeAgentVersion = parseSemVer("0.13.0")
 
 export function useSystemData(id: string) {
 	const direction = useStore($direction)
@@ -91,7 +93,7 @@ export function useSystemData(id: string) {
 	useEffect(() => {
 		return () => {
 			if (!persistChartTime.current) {
-				$chartTime.set(getUserChartTime())
+				$chartTime.set(getSystemChartTime())
 			}
 			persistChartTime.current = false
 			setSystemStats([])
@@ -116,13 +118,6 @@ export function useSystemData(id: string) {
 			}
 		})
 	}, [id, systems.length])
-
-	// hide 1m chart time if system agent version is less than 0.13.0
-	useEffect(() => {
-		if (parseSemVer(system?.info?.v) < parseSemVer("0.13.0")) {
-			$chartTime.set("1h")
-		}
-	}, [system?.info?.v])
 
 	// fetch system details
 	useEffect(() => {
@@ -151,8 +146,8 @@ export function useSystemData(id: string) {
 		if (!system.id || chartTime !== "1m") {
 			return
 		}
-		if (system.status !== SystemStatus.Up || parseSemVer(system?.info?.v).minor < 13) {
-			$chartTime.set("1h")
+		if (system.status !== SystemStatus.Up || compareSemVer(parseSemVer(system.info?.v), minRealtimeAgentVersion) < 0) {
+			$chartTime.set(defaultChartTime)
 			return
 		}
 		let isFirst = true
@@ -295,13 +290,14 @@ export function useSystemData(id: string) {
 				return
 			}
 
+			// Radix handles arrow keys while focus is inside a tab list.
+			if (!e.shiftKey && e.target instanceof HTMLElement && e.target.closest('[role="tablist"]')) {
+				return
+			}
+
 			// in tabs mode, plain arrows switch tabs, shift+arrows switch systems
 			if (displayMode === "tabs") {
 				if (!e.shiftKey) {
-					// skip if focused in tablist (Radix handles it natively)
-					if (e.target instanceof HTMLElement && e.target.closest('[role="tablist"]')) {
-						return
-					}
 					const tabs = tabsRef.current
 					const currentIdx = tabs.indexOf(activeTab)
 					const nextIdx = isLeft ? (currentIdx - 1 + tabs.length) % tabs.length : (currentIdx + 1) % tabs.length
@@ -366,6 +362,7 @@ export function useSystemData(id: string) {
 		system,
 		systemStats,
 		containerData,
+		chartLoading,
 		chartData,
 		containerChartConfigs,
 		details,

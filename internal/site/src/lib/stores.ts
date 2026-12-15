@@ -2,6 +2,7 @@ import { atom, computed, map, type ReadableAtom } from "nanostores"
 import type { AlertMap, ChartTimes, SystemRecord, UpdateInfo, UserSettings } from "@/types"
 import { pb } from "./api"
 import { Unit } from "./enums"
+import { chartTimeData } from "./utils"
 
 /** Default layout width. Used as fallback when user setting is unset. */
 export const defaultLayoutWidth = 1600
@@ -38,6 +39,8 @@ export const defaultChartTime: ChartTimes = "1h"
 
 /** Chart time period */
 export const $chartTime = atom<ChartTimes>(defaultChartTime)
+
+const systemChartTimeKey = "besz-system-chart-time"
 
 /** Whether to display average or max chart values */
 export const $maxValues = atom(false)
@@ -77,13 +80,29 @@ export function getUserChartTime(settings: UserSettings = $userSettings.get()): 
 	return settings.chartTime || defaultChartTime
 }
 
+/** The browser's last selected system chart range takes precedence over the account default. */
+export function getSystemChartTime(settings: UserSettings = $userSettings.get()): ChartTimes {
+	const saved = globalThis.localStorage?.getItem(systemChartTimeKey)
+	return saved && Object.hasOwn(chartTimeData, saved) ? (saved as ChartTimes) : getUserChartTime(settings)
+}
+
+export function setSystemChartTime(value: ChartTimes) {
+	$chartTime.set(value)
+	globalThis.localStorage?.setItem(systemChartTimeKey, value)
+}
+
+export function resetSystemChartTime() {
+	globalThis.localStorage?.removeItem(systemChartTimeKey)
+	$chartTime.set(getUserChartTime())
+}
+
 /**
- * Apply settings loaded from the database, including the default chart time.
+ * Apply settings loaded from the database and restore the browser's chart range.
  * Other settings writes don't touch $chartTime so they can't reset the active chart range.
  */
 export function hydrateUserSettings(settings: UserSettings) {
 	$userSettings.set(settings)
-	$chartTime.set(getUserChartTime(settings))
+	$chartTime.set(getSystemChartTime(settings))
 }
 
 /** Container chart filter */

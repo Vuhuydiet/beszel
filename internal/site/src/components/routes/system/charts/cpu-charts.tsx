@@ -62,22 +62,29 @@ export function ContainerCpuChart({
 	dataEmpty,
 	isPodman,
 	cpuConfig,
+	hiddenContainers,
 }: {
 	chartData: ChartData
 	grid: boolean
 	dataEmpty: boolean
 	isPodman: boolean
 	cpuConfig: ChartConfig
+	hiddenContainers?: ReadonlySet<string>
 }) {
-	const { filter, dataPoints } = useContainerDataPoints(cpuConfig, (key, data) => data[key]?.c ?? null)
+	const aggregate = hiddenContainers === undefined
+	const { filter, dataPoints } = useContainerDataPoints(
+		cpuConfig,
+		(key, data) => data[key]?.c ?? null,
+		hiddenContainers
+	)
 
 	return (
 		<ChartCard
 			empty={dataEmpty}
 			grid={grid}
-			title={dockerOrPodman(t`Docker CPU Usage`, isPodman)}
-			description={t`Average CPU utilization of containers`}
-			cornerEl={<FilterBar />}
+			title={aggregate ? dockerOrPodman(t`Docker CPU Usage`, isPodman) : t`CPU Usage`}
+			description={aggregate ? t`Average CPU utilization of containers` : undefined}
+			cornerEl={aggregate ? <FilterBar /> : null}
 		>
 			<AreaChartDefault
 				chartData={chartData}
@@ -85,8 +92,9 @@ export function ContainerCpuChart({
 				dataPoints={dataPoints}
 				tickFormatter={(val) => `${toFixedFloat(val, 2)}%`}
 				contentFormatter={({ value }) => `${decimalString(value)}%`}
-				showTotal={true}
-				reverseStackOrder={true}
+				showTotal={aggregate}
+				legend={!aggregate}
+				reverseStackOrder={aggregate}
 				filter={filter}
 				truncate={true}
 				itemSorter={(a, b) => b.value - a.value}

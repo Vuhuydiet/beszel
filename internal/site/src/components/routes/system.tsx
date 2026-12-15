@@ -1,4 +1,5 @@
-import { memo, useState } from "react"
+import { memo, useState, useSyncExternalStore } from "react"
+import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
 import { compareSemVer, parseSemVer, supportsNetworkMonitors } from "@/lib/utils"
 import { SystemStatus } from "@/lib/enums"
@@ -6,16 +7,15 @@ import type { GPUData } from "@/types"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import InfoBar from "./system/info-bar"
 import { useSystemData } from "./system/use-system-data"
-import { CpuChart, ContainerCpuChart } from "./system/charts/cpu-charts"
-import { MemoryChart, ContainerMemoryChart, SwapChart } from "./system/charts/memory-charts"
+import { CpuChart } from "./system/charts/cpu-charts"
+import { MemoryChart, SwapChart } from "./system/charts/memory-charts"
 import { RootDiskCharts, ExtraFsCharts } from "./system/charts/disk-charts"
 import { ZfsCharts } from "./system/charts/storage-pool-charts"
-import { BandwidthChart, ContainerNetworkChart } from "./system/charts/network-charts"
+import { BandwidthChart } from "./system/charts/network-charts"
 import { TemperatureChart, FanChart, BatteryChart } from "./system/charts/sensor-charts"
 import { WiFiChart } from "./system/charts/wifi-chart"
 import { GpuPowerChart, GpuCharts } from "./system/charts/gpu-charts"
 import {
-	LazyContainersTable,
 	LazyNetworkMonitorsTable,
 	LazyPackageUpdatesTable,
 	LazySmartTable,
@@ -24,20 +24,38 @@ import {
 	SystemdTable,
 } from "./system/lazy-tables"
 import { LoadAverageChart } from "./system/charts/load-average-chart"
-import { ContainerIcon, CpuIcon, HardDriveIcon, NetworkIcon, PackageIcon, TerminalSquareIcon } from "lucide-react"
+import {
+	ChevronRightIcon,
+	ContainerIcon,
+	CpuIcon,
+	HardDriveIcon,
+	NetworkIcon,
+	PackageIcon,
+	TerminalSquareIcon,
+} from "lucide-react"
 import { GpuIcon } from "../ui/icons"
-import ContainersTable from "../containers-table/containers-table"
+import { ContainerPanel } from "./system/container-panel"
 
 const SEMVER_0_14_0 = parseSemVer("0.14.0")
 const SEMVER_0_15_0 = parseSemVer("0.15.0")
 
+function subscribeToSectionTab(onChange: () => void) {
+	window.addEventListener("hashchange", onChange)
+	return () => window.removeEventListener("hashchange", onChange)
+}
+
+function getSectionTab() {
+	return window.location.hash === "#containers" ? "containers" : "sections"
+}
+
 export default memo(function SystemDetail({ id }: { id: string }) {
 	const systemData = useSystemData(id)
+	const sectionTab = useSyncExternalStore(subscribeToSectionTab, getSectionTab)
 
 	const {
 		system,
 		systemStats,
-		containerData,
+		chartLoading,
 		chartData,
 		containerChartConfigs,
 		details,
@@ -63,20 +81,21 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	// extra margin to add to bottom of page, specifically for temperature chart,
 	// where the tooltip can go past the bottom of the page if lots of sensors
 	const [pageBottomExtraMargin, setPageBottomExtraMargin] = useState(0)
+	const [collapsedSections, setCollapsedSections] = useState<Record<string, boolean>>({})
 
 	if (!system.id) {
 		return null
 	}
 
-	const hasContainers = containerData.length > 0
+	const hasContainers = Object.keys(containerChartConfigs.cpu).length > 0
 	const maybeHasSmartData = compareSemVer(chartData.agentVersion, SEMVER_0_15_0) >= 0
-	const hasContainersTable = hasContainers && compareSemVer(chartData.agentVersion, SEMVER_0_14_0) >= 0
+	const supportsContainersTable = compareSemVer(chartData.agentVersion, SEMVER_0_14_0) >= 0
 	const hasSystemd = system.info.sv
 	const hasGpu = hasGpuData || hasGpuPowerData
 	const hasZfs = Object.keys(systemStats.at(-1)?.stats?.z ?? {}).length > 0
 	const hasNetworkMonitors = supportsNetworkMonitors(system)
 	// counts key the table so it refetches the list only after a new check
-	const packageUpdates = system.status === SystemStatus.Up && system.info.pu?.[0] ? system.info.pu.join(",") : ""
+	const packageUpdates = system.status === SystemStatus.Up ? system.info.pu?.join(",") : undefined
 
 	// keep tabsRef in sync for keyboard navigation
 	const tabs = ["core", "network", "disk"]
@@ -89,88 +108,149 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	// shared chart props
 	const coreProps = { chartData, grid, dataEmpty, showMax, isLongerChart, maxValues }
 
-	function defaultLayout() {
-		return (
-			<>
-				{/* main charts */}
-				<div className="grid xl:grid-cols-2 gap-4">
-					<CpuChart {...coreProps} />
+	function sectionedLayout() {
+		function setSectionCollapsed(sectionId: string, collapsed: boolean) {
+			setCollapsedSections((current) =>
+				Boolean(current[sectionId]) === collapsed ? current : { ...current, [sectionId]: collapsed }
+			)
+		}
 
-					{hasContainers && (
-						<ContainerCpuChart
-							chartData={chartData}
-							grid={grid}
-							dataEmpty={dataEmpty}
-							isPodman={isPodman}
-							cpuConfig={containerChartConfigs.cpu}
-						/>
-					)}
-
-					<MemoryChart {...coreProps} />
-
-					{hasContainers && (
-						<ContainerMemoryChart
-							chartData={chartData}
-							grid={grid}
-							dataEmpty={dataEmpty}
-							isPodman={isPodman}
-							memoryConfig={containerChartConfigs.memory}
-						/>
-					)}
-
-					<RootDiskCharts systemData={systemData} />
-
-					<BandwidthChart {...coreProps} systemStats={systemStats} />
-
-					{hasContainers && (
-						<ContainerNetworkChart
-							chartData={chartData}
-							grid={grid}
-							dataEmpty={dataEmpty}
-							isPodman={isPodman}
-							networkConfig={containerChartConfigs.network}
-						/>
-					)}
-
-					<SwapChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} systemStats={systemStats} />
-
-					<LoadAverageChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />
-
-					<TemperatureChart {...coreProps} />
-
-					<FanChart {...coreProps} />
-
-					<BatteryChart system={system} {...coreProps} />
-					<WiFiChart system={system} {...coreProps} />
-
-					{hasGpuPowerData && <GpuPowerChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />}
-				</div>
-
-				{hasGpuData && lastGpus && (
+		const chartGrid = "grid xl:grid-cols-2 gap-4"
+		const hasSensors = dataEmpty || systemStats.some(({ stats }) => stats?.t || stats?.f || stats?.bat || stats?.bats)
+		const sections = [
+			{
+				id: "temperatures",
+				title: <Trans>Temperatures &amp; Sensors</Trans>,
+				content: hasSensors && (
+					<div className={chartGrid}>
+						<TemperatureChart {...coreProps} />
+						<FanChart {...coreProps} />
+						<BatteryChart system={system} {...coreProps} />
+					</div>
+				),
+			},
+			{
+				id: "cpu-memory",
+				title: <Trans>CPU &amp; Memory</Trans>,
+				content: (
+					<div className={chartGrid}>
+						<CpuChart {...coreProps} />
+						<LoadAverageChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />
+						<MemoryChart {...coreProps} />
+						<SwapChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} systemStats={systemStats} />
+					</div>
+				),
+			},
+			{
+				id: "gpu",
+				title: <Trans>GPU</Trans>,
+				content: hasGpu && (
 					<GpuCharts
 						chartData={chartData}
 						grid={grid}
 						dataEmpty={dataEmpty}
-						lastGpus={lastGpus as Record<string, GPUData>}
+						lastGpus={(lastGpus ?? {}) as Record<string, GPUData>}
 						hasGpuEnginesData={hasGpuEnginesData}
-					/>
-				)}
+					>
+						{hasGpuPowerData && <GpuPowerChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />}
+					</GpuCharts>
+				),
+			},
+			{
+				id: "storage",
+				title: <Trans>Storage</Trans>,
+				content: (
+					<>
+						<div className={chartGrid}>
+							<RootDiskCharts systemData={systemData} />
+						</div>
+						<ExtraFsCharts systemData={systemData} />
+						{hasZfs && <ZfsCharts systemData={systemData} />}
+						{hasZfs && <LazyZfsTable systemId={system.id} />}
+						{maybeHasSmartData && <LazySmartTable systemId={system.id} />}
+					</>
+				),
+			},
+			{
+				id: "network",
+				title: <Trans>Network</Trans>,
+				content: (
+					<>
+						<div className={chartGrid}>
+							<BandwidthChart {...coreProps} systemStats={systemStats} />
+							<WiFiChart system={system} {...coreProps} />
+						</div>
+						{hasNetworkMonitors && <LazyNetworkMonitorsTable systemId={system.id} />}
+					</>
+				),
+			},
+			{
+				id: "services",
+				title:
+					hasSystemd && packageUpdates ? (
+						<Trans>Services &amp; Updates</Trans>
+					) : hasSystemd ? (
+						<Trans>Services</Trans>
+					) : (
+						<Trans>Package Updates</Trans>
+					),
+				content: (hasSystemd || packageUpdates) && (
+					<>
+						{hasSystemd && <LazySystemdTable systemId={system.id} />}
+						{packageUpdates && <LazyPackageUpdatesTable systemId={system.id} counts={packageUpdates} />}
+					</>
+				),
+			},
+		].filter(({ content }) => Boolean(content))
 
-				<ExtraFsCharts systemData={systemData} />
+		return (
+			<>
+				<nav aria-label={t`Chart sections`} className="flex flex-wrap gap-2 rounded-lg border bg-card p-2">
+					{sections.map(({ id, title }) => (
+						<a
+							key={id}
+							href={`#${id}`}
+							onClick={() => setSectionCollapsed(id, false)}
+							className="rounded-md px-2.5 py-1 text-sm font-medium text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+						>
+							{title}
+						</a>
+					))}
+				</nav>
+				<div className="grid min-w-0 gap-7 [&_.text-card-title]:text-lg">
+					{sections.map(({ id, title, content }) => {
+						const expanded = !collapsedSections[id]
 
-				{hasZfs && <ZfsCharts systemData={systemData} />}
-
-				{hasZfs && <LazyZfsTable systemId={system.id} />}
-
-				{maybeHasSmartData && <LazySmartTable systemId={system.id} />}
-
-				{hasContainersTable && <LazyContainersTable systemId={system.id} />}
-
-				{hasSystemd && <LazySystemdTable systemId={system.id} />}
-
-				{packageUpdates && <LazyPackageUpdatesTable systemId={system.id} counts={packageUpdates} />}
-
-				{hasNetworkMonitors && <LazyNetworkMonitorsTable systemId={system.id} />}
+						return (
+							<section
+								key={id}
+								id={id}
+								tabIndex={-1}
+								aria-labelledby={`${id}-heading`}
+								className="grid min-w-0 scroll-mt-4 gap-4"
+							>
+								<h2 id={`${id}-heading`} className="border-b pb-2 text-2xl font-semibold">
+									<button
+										type="button"
+										aria-expanded={expanded}
+										aria-controls={`${id}-content`}
+										onClick={() => setSectionCollapsed(id, expanded)}
+										className="group flex w-full cursor-pointer items-center justify-between gap-3 rounded-sm text-start hover:text-muted-foreground focus-visible:outline-2 focus-visible:outline-ring"
+									>
+										{title}
+										<ChevronRightIcon
+											aria-hidden="true"
+											className="size-5 shrink-0 text-muted-foreground group-aria-expanded:rotate-90 motion-safe:transition-transform"
+										/>
+									</button>
+								</h2>
+								<div id={`${id}-content`} hidden={!expanded} className="grid min-w-0 gap-4">
+									{content}
+								</div>
+							</section>
+						)
+					})}
+				</div>
 			</>
 		)
 	}
@@ -273,32 +353,16 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				{hasContainers && (
 					<TabsContent value="containers" forceMount className={activeTab === "containers" ? "contents" : "hidden"}>
 						{mountedTabs.has("containers") && (
-							<>
-								<div className="grid xl:grid-cols-2 gap-4">
-									<ContainerCpuChart
-										chartData={chartData}
-										grid={grid}
-										dataEmpty={dataEmpty}
-										isPodman={isPodman}
-										cpuConfig={containerChartConfigs.cpu}
-									/>
-									<ContainerMemoryChart
-										chartData={chartData}
-										grid={grid}
-										dataEmpty={dataEmpty}
-										isPodman={isPodman}
-										memoryConfig={containerChartConfigs.memory}
-									/>
-									<ContainerNetworkChart
-										chartData={chartData}
-										grid={grid}
-										dataEmpty={dataEmpty}
-										isPodman={isPodman}
-										networkConfig={containerChartConfigs.network}
-									/>
-								</div>
-								{hasContainersTable && <ContainersTable systemId={system.id} />}
-							</>
+							<ContainerPanel
+								systemId={system.id}
+								chartData={chartData}
+								grid={grid}
+								dataEmpty={dataEmpty}
+								isPodman={isPodman}
+								configs={containerChartConfigs}
+								chartLoading={chartLoading}
+								supportsContainersTable={supportsContainersTable}
+							/>
 						)}
 					</TabsContent>
 				)}
@@ -331,7 +395,41 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				details={details}
 			/>
 
-			{displayMode === "tabs" ? tabbedLayout() : defaultLayout()}
+			{displayMode === "tabs" ? (
+				tabbedLayout()
+			) : (
+				<Tabs
+					value={sectionTab}
+					onValueChange={(tab) => {
+						window.location.hash = tab === "containers" ? "#containers" : ""
+					}}
+					className="contents"
+				>
+					<TabsList aria-label={t`System views`} className="w-full">
+						<TabsTrigger value="sections" className="flex-1">
+							<Trans>Host</Trans>
+						</TabsTrigger>
+						<TabsTrigger value="containers" className="flex-1">
+							<Trans>Containers</Trans>
+						</TabsTrigger>
+					</TabsList>
+					<TabsContent value="sections" forceMount className={sectionTab === "sections" ? "contents" : "hidden"}>
+						{sectionedLayout()}
+					</TabsContent>
+					<TabsContent value="containers" className="mt-0 grid min-w-0 gap-4 [&_.text-card-title]:text-lg">
+						<ContainerPanel
+							systemId={system.id}
+							chartData={chartData}
+							grid={grid}
+							dataEmpty={dataEmpty}
+							isPodman={isPodman}
+							configs={containerChartConfigs}
+							chartLoading={chartLoading}
+							supportsContainersTable={supportsContainersTable}
+						/>
+					</TabsContent>
+				</Tabs>
+			)}
 		</div>
 	)
 })

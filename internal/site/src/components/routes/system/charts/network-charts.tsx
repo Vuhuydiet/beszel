@@ -93,21 +93,28 @@ export function ContainerNetworkChart({
 	dataEmpty,
 	isPodman,
 	networkConfig,
+	hiddenContainers,
 }: {
 	chartData: ChartData
 	grid: boolean
 	dataEmpty: boolean
 	isPodman: boolean
 	networkConfig: ChartConfig
+	hiddenContainers?: ReadonlySet<string>
 }) {
+	const aggregate = hiddenContainers === undefined
 	const userSettings = $userSettings.get()
-	const { filter, dataPoints, filteredKeys } = useContainerDataPoints(networkConfig, (key, data) => {
-		const payload = data[key]
-		if (!payload) return null
-		const sent = payload?.b?.[0] ?? (payload?.ns ?? 0) * 1024 * 1024
-		const recv = payload?.b?.[1] ?? (payload?.nr ?? 0) * 1024 * 1024
-		return sent + recv
-	})
+	const { filter, dataPoints, filteredKeys } = useContainerDataPoints(
+		networkConfig,
+		(key, data) => {
+			const payload = data[key]
+			if (!payload) return null
+			const sent = payload.b?.[0] ?? (payload.ns ?? 0) * 1024 * 1024
+			const recv = payload.b?.[1] ?? (payload.nr ?? 0) * 1024 * 1024
+			return sent + recv
+		},
+		hiddenContainers
+	)
 
 	const contentFormatter = useMemo(() => {
 		const getRxTxBytes = (record?: { b?: [number, number]; ns?: number; nr?: number }) => {
@@ -157,9 +164,9 @@ export function ContainerNetworkChart({
 		<ChartCard
 			empty={dataEmpty}
 			grid={grid}
-			title={dockerOrPodman(t`Docker Network I/O`, isPodman)}
-			description={t`Network traffic of containers`}
-			cornerEl={<FilterBar />}
+			title={aggregate ? dockerOrPodman(t`Docker Network I/O`, isPodman) : t`Network I/O`}
+			description={aggregate ? t`Network traffic of containers` : undefined}
+			cornerEl={aggregate ? <FilterBar /> : null}
 		>
 			<AreaChartDefault
 				chartData={chartData}
@@ -170,8 +177,9 @@ export function ContainerNetworkChart({
 					return `${toFixedFloat(value, value >= 10 ? 0 : 1)} ${unit}`
 				}}
 				contentFormatter={contentFormatter}
-				showTotal={true}
-				reverseStackOrder={true}
+				showTotal={aggregate}
+				legend={!aggregate}
+				reverseStackOrder={aggregate}
 				filter={filter}
 				truncate={true}
 				itemSorter={(a, b) => b.value - a.value}
