@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=Vuhuydiet/beszel
+api="https://api.github.com/repos/$repo"
+release_tag=hub-main
+app_dir=/srv/apps/beszel
+state_dir="$app_dir/deploy"
+binary="$app_dir/bin/beszel"
+data_dir="$app_dir/data"
+service=beszel.service
+
+curl_https() {
+  curl --silent --show-error --proto '=https' --proto-redir '=https' "$@"
+}
+
+hub_healthy() {
+  for _ in {1..20}; do
+    if systemctl is-active --quiet "$service" &&
+      curl --fail --silent --max-time 2 http://127.0.0.1:8090/api/health >/dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  return 1
+}
+
+umask 077
+install -d -m 0700 "$state_dir"
+exec 9>"$state_dir/lock"
+flock -n 9 || exit 0
+
+sha=$(curl_https --fail --max-time 20 "$api/git/ref/heads/main" |
+  jq -er '.object.sha | select(test("^[0-9a-f]{40}$"))')
+for marker in deployed-sha failed-sha; do
+  if [[ -f "$state_dir/$marker" && "$(<"$state_dir/$marker")" == "$sha" ]]; then
+    exit 0
+  fi
+done
+
+stage=$(mktemp -d "$state_dir/update.XXXXXX")
+restart_needed=0
+replaced=0
+finish() {
+  local status=$?
+  trap - EXIT
+  if (( restart_needed && replaced )); then
+    printf '%s\n' "$sha" >"$state_dir/failed-sha"
+    echo "Hub update $sha failed. Restoring the previous binary and data." >&2
+    if ! { systemctl stop "$service" &&
+      install -m 0755 "$stage/backup/beszel" "$stage/restore-beszel" &&
+      mv -Tf "$stage/restore-beszel" "$binary" &&
+      mv -T "$data_dir" "$stage/failed-data" &&
+      mv -T "$stage/backup/data" "$data_dir"; }; then
+      echo "Rollback needs manual recovery. Files remain in $stage." >&2
+      exit 1
+    fi
+  fi
+  if (( restart_needed )); then
+    if ! { systemctl reset-failed "$service" || true; systemctl start "$service" && hub_healthy; }; then
+      echo "The previous Hub failed to start. Files remain in $stage." >&2
+      exit 1
+    fi
+  fi
+  if (( status != 0 && ! restart_needed )) && [[ -d "$stage/backup" ]]; then
+    echo "Deployment files remain in $stage." >&2
+  else
+    rm -rf -- "$stage"
+  fi
+  exit "$status"
+}
+trap finish EXIT
+trap 'exit 1' HUP INT TERM
+
+name="beszel-linux-amd64-$sha"
+http_status=$(curl_https --max-time 20 --output "$stage/release.json" --write-out '%{http_code}' \
+  "$api/releases/tags/$release_tag")
+case "$http_status" in
+  200) ;;
+  404) exit 0 ;;
+  *) echo "GitHub release lookup returned HTTP $http_status" >&2; exit 1 ;;
+esac
+digest=$(jq -r --arg name "$name" '.assets[] | select(.name == $name and .state == "uploaded") | .digest' \
+  "$stage/release.json")
+if [[ -z "$digest" ]]; then
+  exit 0
+fi
+if [[ ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+  echo "GitHub did not return a SHA-256 digest for $name" >&2
+  exit 1
+fi
+
+curl_https --fail --location --max-time 120 --output "$stage/beszel" \
+  "https://github.com/$repo/releases/download/$release_tag/$name"
+printf '%s  %s\n' "${digest#sha256:}" "$stage/beszel" | sha256sum --check --status
+chmod 0755 "$stage/beszel"
+
+mkdir "$stage/backup"
+cp -a -- "$binary" "$stage/backup/beszel"
+if [[ -f "$state_dir/deployed-sha" ]]; then
+  cp -- "$state_dir/deployed-sha" "$stage/backup/deployed-sha"
+fi
+printf '%s\n' "$sha" >"$stage/deployed-sha"
+restart_needed=1
+systemctl stop "$service"
+cp -a -- "$data_dir" "$stage/backup/data"
+replaced=1
+mv -Tf "$stage/beszel" "$binary"
+systemctl start "$service"
+hub_healthy
+mv -Tf "$stage/deployed-sha" "$state_dir/deployed-sha"
+restart_needed=0
+
+if [[ -d "$state_dir/previous" ]]; then
+  mv -T "$state_dir/previous" "$stage/older-backup"
+fi
+mv -T "$stage/backup" "$state_dir/previous"
+rm -f -- "$state_dir/failed-sha"
+echo "Deployed Beszel Hub $sha"

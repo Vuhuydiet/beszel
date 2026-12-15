@@ -1,26 +1,37 @@
-name: Publish fork Hub image
+name: Publish fork Hub binary
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - VulnCheck
+    types:
+      - completed
     branches:
       - main
 
 concurrency:
   group: publish-fork-hub
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   publish:
-    if: github.repository == 'Vuhuydiet/beszel'
+    if: >-
+      github.repository == 'Vuhuydiet/beszel' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
-      packages: write
+      contents: write
+    env:
+      BUILD_SHA: ${{ github.event.workflow_run.head_sha }}
+      RELEASE_TAG: hub-main
 
     steps:
-      - name: Checkout
+      - name: Checkout scanned commit
         uses: actions/checkout@v7
         with:
+          ref: ${{ env.BUILD_SHA }}
           persist-credentials: false
 
       - name: Set up Bun
@@ -32,33 +43,42 @@ jobs:
           bun install --frozen-lockfile
           bun run build
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Docker metadata
-        id: metadata
-        uses: docker/metadata-action@v6
+      - name: Set up Go
+        uses: actions/setup-go@v7
         with:
-          images: ghcr.io/${{ github.repository }}/beszel
-          tags: |
-            type=ref,event=branch
-            type=sha,format=long
+          go-version: stable
 
-      - name: Log in to GHCR
-        uses: docker/login-action@v4
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ github.token }}
+      - name: Build and check Linux AMD64 Hub
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          asset="$RUNNER_TEMP/beszel-linux-amd64-$BUILD_SHA"
+          go build -trimpath -ldflags="-w -s" -o "$asset" ./internal/cmd/hub
 
-      - name: Build and publish Hub image
-        uses: docker/build-push-action@v7
-        with:
-          context: .
-          file: internal/dockerfile_hub
-          platforms: linux/amd64,linux/arm64
-          push: true
-          tags: ${{ steps.metadata.outputs.tags }}
-          labels: ${{ steps.metadata.outputs.labels }}
-          provenance: mode=max
-          sbom: true
+          data_dir=$(mktemp -d)
+          "$asset" serve --http=127.0.0.1:8090 --dir="$data_dir" &
+          hub_pid=$!
+          trap 'kill "$hub_pid" 2>/dev/null || true; wait "$hub_pid" 2>/dev/null || true; rm -rf "$data_dir"' EXIT
+          curl --fail --silent --show-error --retry 15 --retry-connrefused \
+            --retry-delay 1 --max-time 5 http://127.0.0.1:8090/api/health
+
+      - name: Publish binary for main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sha)
+          if [[ "$BUILD_SHA" != "$main_sha" ]]; then
+            echo "main has advanced to $main_sha"
+            exit 0
+          fi
+
+          name="beszel-linux-amd64-$BUILD_SHA"
+          if release=$(gh release view "$RELEASE_TAG" --json assets); then
+            if ! jq -e --arg name "$name" '.assets | any(.name == $name)' <<< "$release" >/dev/null; then
+              gh release upload "$RELEASE_TAG" "$RUNNER_TEMP/$name"
+            fi
+          else
+            gh release create "$RELEASE_TAG" "$RUNNER_TEMP/$name" --target "$BUILD_SHA" \
+              --title "Beszel Hub builds from main" --prerelease --latest=false \
+              --notes "Linux AMD64 binaries built by GitHub Actions. Each asset name includes its source commit."
+          fi
