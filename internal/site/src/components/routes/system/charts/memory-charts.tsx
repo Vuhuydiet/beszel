@@ -3,7 +3,7 @@ import AreaChartDefault from "@/components/charts/area-chart"
 import { useContainerDataPoints } from "@/components/charts/hooks"
 import { Unit } from "@/lib/enums"
 import type { ChartConfig } from "@/components/ui/chart"
-import type { ChartData, SystemStatsRecord } from "@/types"
+import type { ChartData, SystemStats, SystemStatsRecord } from "@/types"
 import { ChartCard, FilterBar, SelectAvgMax } from "../chart-card"
 import { dockerOrPodman } from "../chart-data"
 import { decimalString, formatBytes, toFixedFloat } from "@/lib/utils"
@@ -146,6 +146,10 @@ export function ContainerMemoryChart({
 	)
 }
 
+export function hasSwapData(stats?: SystemStats) {
+	return (stats?.swap?.[1] ?? gbToBytes(stats?.su) ?? 0) > 0
+}
+
 export function SwapChart({
 	chartData,
 	grid,
@@ -160,8 +164,7 @@ export function SwapChart({
 	// const userSettings = useStore($userSettings)
 
 	const lastStats = systemStats.at(-1)?.stats
-	const hasSwapData = (lastStats?.swap?.[1] ?? gbToBytes(lastStats?.su) ?? 0) > 0
-	if (!hasSwapData) {
+	if (!hasSwapData(lastStats)) {
 		return null
 	}
 	const totalSwap = lastStats?.swap?.[0] ?? gbToBytes(lastStats?.s) ?? 0

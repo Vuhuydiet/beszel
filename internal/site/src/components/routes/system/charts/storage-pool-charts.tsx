@@ -116,11 +116,15 @@ export function ZfsPoolIOChart({ systemData, poolName }: { systemData: SystemDat
 }
 
 /** ZFS section: one stacked usage card per pool plus per-pool I/O cards. */
-export function ZfsCharts({ systemData }: { systemData: SystemData }) {
+export function ZfsCharts({
+	systemData,
+	showUsage,
+	showIO,
+}: { systemData: SystemData; showUsage: boolean; showIO: boolean }) {
 	const latest = systemData.chartData.systemStats?.at(-1)?.stats
 	const pools = latest?.z ?? {}
 	const visiblePools = Object.keys(pools)
-		.filter((name) => !pools[name].hu || !pools[name].hi)
+		.filter((name) => (showUsage && !pools[name].hu) || (showIO && !pools[name].hi))
 		.sort((a, b) => (pools[a].n || a).localeCompare(pools[b].n || b, undefined, { numeric: true }) || a.localeCompare(b))
 	if (visiblePools.length === 0) {
 		return null
@@ -129,8 +133,8 @@ export function ZfsCharts({ systemData }: { systemData: SystemData }) {
 		<div className="grid xl:grid-cols-2 gap-4">
 			{visiblePools.map((poolName) => (
 				<div key={poolName} className="contents">
-					<ZfsPoolUsageChart systemData={systemData} poolName={poolName} />
-					<ZfsPoolIOChart systemData={systemData} poolName={poolName} />
+					{showUsage && <ZfsPoolUsageChart systemData={systemData} poolName={poolName} />}
+					{showIO && <ZfsPoolIOChart systemData={systemData} poolName={poolName} />}
 				</div>
 			))}
 		</div>

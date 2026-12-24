@@ -1,5 +1,6 @@
 import type { RecordModel } from "pocketbase"
 import type { Unit, Os, BatteryState, HourFormat, ConnectionType, ServiceStatus, ServiceSubState } from "@/lib/enums"
+import type { SystemChart } from "@/lib/system-charts"
 
 // global window properties
 declare global {
@@ -101,6 +102,8 @@ export interface SystemInfo {
 export interface SystemStats {
 	/** cpu percent */
 	cpu: number
+	/** average CPU package power (W) */
+	cpupw?: number
 	/** peak cpu */
 	cpum?: number
 	/** cpu breakdown [user, system, iowait, steal, idle, irq, softirq, nice] (0-100 integers) */
@@ -392,6 +395,7 @@ export interface ChartTimeData {
 export interface UserSettings {
 	/** may be missing in settings stored by older versions -- use getUserChartTime() */
 	chartTime?: ChartTimes
+	hiddenCharts?: SystemChart[]
 	emails?: string[]
 	webhooks?: string[]
 	unitTemp?: Unit

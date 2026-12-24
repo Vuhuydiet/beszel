@@ -1,0 +1,25 @@
+[Unit]
+Description=Sample Intel CPU package power for Beszel
+
+[Service]
+Type=simple
+User=root
+Group=beszel
+ExecStart=/usr/bin/python3 -I /usr/local/libexec/beszel-cpu-power.py
+RuntimeDirectory=beszel-cpu-power
+RuntimeDirectoryMode=0750
+UMask=0027
+Restart=on-failure
+RestartSec=15s
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+
+[Install]
+WantedBy=multi-user.target

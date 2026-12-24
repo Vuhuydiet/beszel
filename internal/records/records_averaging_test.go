@@ -22,6 +22,13 @@ func TestAverageSystemStatsSlice_Empty(t *testing.T) {
 	assert.Equal(t, system.Stats{}, result)
 }
 
+func TestAverageSystemStatsSlice_CPUPower(t *testing.T) {
+	input := []system.Stats{{}, {CpuPower: new(0.0)}, {CpuPower: new(25.55)}}
+	require.Nil(t, records.AverageSystemStatsSlice(input[:1]).CpuPower)
+	require.Equal(t, new(0.0), records.AverageSystemStatsSlice(input[:2]).CpuPower)
+	assert.Equal(t, new(12.78), records.AverageSystemStatsSlice(input).CpuPower)
+}
+
 func TestAverageSystemStatsSlice_SingleRecord(t *testing.T) {
 	input := []system.Stats{
 		{

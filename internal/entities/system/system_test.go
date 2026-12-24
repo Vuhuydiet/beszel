@@ -75,6 +75,27 @@ func TestStatsDiskIOTotalAndFansTransport(t *testing.T) {
 	assert.Equal(t, stats.Fans, decoded.Fans)
 }
 
+func TestStatsCpuPowerTransport(t *testing.T) {
+	for _, power := range []*float64{nil, new(0.0), new(31.29)} {
+		encoded, err := cbor.Marshal(Stats{CpuPower: power})
+		require.NoError(t, err)
+		var decoded Stats
+		require.NoError(t, cbor.Unmarshal(encoded, &decoded))
+		assert.Equal(t, power, decoded.CpuPower)
+
+		data, err := jsonv2.Marshal(decoded)
+		require.NoError(t, err)
+		var payload map[string]any
+		require.NoError(t, json.Unmarshal(data, &payload))
+		if power == nil {
+			assert.NotContains(t, payload, "cpupw")
+		} else {
+			assert.Contains(t, payload, "cpupw")
+			assert.Equal(t, *power, payload["cpupw"])
+		}
+	}
+}
+
 func TestStatsBatteryNumericArrayUnmarshal(t *testing.T) {
 	for name, unmarshal := range map[string]func([]byte, any) error{
 		"json_v1": json.Unmarshal,

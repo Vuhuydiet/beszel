@@ -290,6 +290,7 @@ func AverageSystemStatsSlice(records []system.Stats) system.Stats {
 	var cpuCoresSums []uint64
 	// accumulate cpu breakdown [user, system, iowait, steal, idle]
 	var cpuBreakdownSums []float64
+	var cpuPowerSum, cpuPowerCount float64
 	tempCount := float64(0)
 	var fanSums map[string]uint64
 	fanCount := uint64(0)
@@ -305,6 +306,10 @@ func AverageSystemStatsSlice(records []system.Stats) system.Stats {
 		}
 
 		sum.Cpu += stats.Cpu
+		if stats.CpuPower != nil {
+			cpuPowerSum += *stats.CpuPower
+			cpuPowerCount++
+		}
 		// accumulate cpu time breakdowns if present
 		if stats.CpuBreakdown != nil {
 			if len(cpuBreakdownSums) < len(stats.CpuBreakdown) {
@@ -539,6 +544,10 @@ func AverageSystemStatsSlice(records []system.Stats) system.Stats {
 		for name, total := range batterySums {
 			sum.Batteries[name] = uint8(total / batteryCounts[name])
 		}
+	}
+
+	if cpuPowerCount > 0 {
+		sum.CpuPower = new(twoDecimals(cpuPowerSum / cpuPowerCount))
 	}
 
 	// Average network interfaces

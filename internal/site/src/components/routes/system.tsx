@@ -1,15 +1,19 @@
 import { memo, useState, useSyncExternalStore } from "react"
 import { t } from "@lingui/core/macro"
 import { Trans } from "@lingui/react/macro"
+import { useStore } from "@nanostores/react"
+import { $userSettings } from "@/lib/stores"
+import type { SystemChart } from "@/lib/system-charts"
+import { connectedWiFi } from "@/lib/wifi"
 import { compareSemVer, parseSemVer, supportsNetworkMonitors } from "@/lib/utils"
 import { SystemStatus } from "@/lib/enums"
 import type { GPUData } from "@/types"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import InfoBar from "./system/info-bar"
 import { useSystemData } from "./system/use-system-data"
-import { CpuChart } from "./system/charts/cpu-charts"
-import { MemoryChart, SwapChart } from "./system/charts/memory-charts"
-import { RootDiskCharts, ExtraFsCharts } from "./system/charts/disk-charts"
+import { CpuChart, CpuPowerChart } from "./system/charts/cpu-charts"
+import { hasSwapData, MemoryChart, SwapChart } from "./system/charts/memory-charts"
+import { DiskUsageChart, DiskIOChart, ExtraFsCharts } from "./system/charts/disk-charts"
 import { ZfsCharts } from "./system/charts/storage-pool-charts"
 import { BandwidthChart } from "./system/charts/network-charts"
 import { TemperatureChart, FanChart, BatteryChart } from "./system/charts/sensor-charts"
@@ -50,6 +54,8 @@ function getSectionTab() {
 
 export default memo(function SystemDetail({ id }: { id: string }) {
 	const systemData = useSystemData(id)
+	const { hiddenCharts } = useStore($userSettings)
+	const showChart = (chart: SystemChart) => !hiddenCharts?.includes(chart)
 	const sectionTab = useSyncExternalStore(subscribeToSectionTab, getSectionTab)
 
 	const {
@@ -73,7 +79,6 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 		dataEmpty,
 		isPodman,
 		lastGpus,
-		hasGpuData,
 		hasGpuEnginesData,
 		hasGpuPowerData,
 	} = systemData
@@ -91,22 +96,101 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	const maybeHasSmartData = compareSemVer(chartData.agentVersion, SEMVER_0_15_0) >= 0
 	const supportsContainersTable = compareSemVer(chartData.agentVersion, SEMVER_0_14_0) >= 0
 	const hasSystemd = system.info.sv
-	const hasGpu = hasGpuData || hasGpuPowerData
-	const hasZfs = Object.keys(systemStats.at(-1)?.stats?.z ?? {}).length > 0
+	const lastStats = systemStats.at(-1)?.stats
+	const gpus = (lastGpus ?? {}) as Record<string, GPUData>
+	const hasZfs = Object.keys(lastStats?.z ?? {}).length > 0
 	const hasNetworkMonitors = supportsNetworkMonitors(system)
-	// counts key the table so it refetches the list only after a new check
+	// Counts key the table so it refetches the list only after a new check.
 	const packageUpdates = system.status === SystemStatus.Up ? system.info.pu?.join(",") : undefined
 
-	// keep tabsRef in sync for keyboard navigation
-	const tabs = ["core", "network", "disk"]
-	if (hasGpu) tabs.push("gpu")
-	if (hasContainers) tabs.push("containers")
-	if (hasSystemd) tabs.push("services")
-	if (packageUpdates) tabs.push("updates")
-	tabsRef.current = tabs
-
-	// shared chart props
 	const coreProps = { chartData, grid, dataEmpty, showMax, isLongerChart, maxValues }
+	const chartGrid = "grid xl:grid-cols-2 gap-4"
+	const temperature = showChart("temperature") && lastStats?.t && (
+		<TemperatureChart
+			{...coreProps}
+			setPageBottomExtraMargin={displayMode === "tabs" ? setPageBottomExtraMargin : undefined}
+		/>
+	)
+	const fans = showChart("fans") && lastStats?.f && <FanChart {...coreProps} />
+	const battery = showChart("battery") && systemStats.some(({ stats }) => stats?.bat || stats?.bats) && (
+		<BatteryChart system={system} {...coreProps} />
+	)
+	const cpu = showChart("cpu") && <CpuChart {...coreProps} />
+	const cpuPower = showChart("cpuPower") && systemStats.some(({ stats }) => stats?.cpupw !== undefined) && (
+		<CpuPowerChart {...coreProps} />
+	)
+	const load = showChart("load") && <LoadAverageChart {...coreProps} />
+	const memory = showChart("memory") && <MemoryChart {...coreProps} />
+	const swap = showChart("swap") && hasSwapData(lastStats) && (
+		<SwapChart {...coreProps} systemStats={systemStats} />
+	)
+	const showGpuPower = showChart("gpuPower") && hasGpuPowerData
+	const showGpuEngines = showChart("gpuEngines") && hasGpuEnginesData
+	const showGpuUsage = showChart("gpuUsage") && Object.keys(gpus).length > 0
+	const showGpuVram = showChart("gpuVram") && Object.values(gpus).some((gpu) => (gpu.mt ?? 0) > 0)
+	const gpu = (showGpuPower || showGpuEngines || showGpuUsage || showGpuVram) && (
+		<GpuCharts
+			{...coreProps}
+			lastGpus={gpus}
+			hasGpuEnginesData={showGpuEngines}
+			showUsage={showGpuUsage}
+			showVram={showGpuVram}
+		>
+			{showGpuPower && <GpuPowerChart {...coreProps} />}
+		</GpuCharts>
+	)
+	const showDiskUsage = showChart("diskUsage")
+	const showDiskIO = showChart("diskIO")
+	const showZfsUsage = showChart("zfsUsage") && Object.values(lastStats?.z ?? {}).some((pool) => !pool.hu)
+	const showZfsIO = showChart("zfsIO") && Object.values(lastStats?.z ?? {}).some((pool) => !pool.hi)
+	const storage = (showDiskUsage || showDiskIO || showZfsUsage || showZfsIO || hasZfs || maybeHasSmartData) && (
+		<>
+			{(showDiskUsage || showDiskIO) && (
+				<>
+					<div className={chartGrid}>
+						{showDiskUsage && <DiskUsageChart systemData={systemData} />}
+						{showDiskIO && <DiskIOChart systemData={systemData} />}
+					</div>
+					<ExtraFsCharts systemData={systemData} showUsage={showDiskUsage} showIO={showDiskIO} />
+				</>
+			)}
+			{(showZfsUsage || showZfsIO) && <ZfsCharts systemData={systemData} showUsage={showZfsUsage} showIO={showZfsIO} />}
+			{hasZfs && <LazyZfsTable systemId={system.id} />}
+			{maybeHasSmartData && <LazySmartTable systemId={system.id} />}
+		</>
+	)
+	const bandwidth = showChart("bandwidth") && <BandwidthChart {...coreProps} systemStats={systemStats} />
+	const wifi = showChart("wifi") &&
+		connectedWiFi(system).some(
+			([id, wifi]) => wifi.r !== undefined || systemStats.some(({ stats }) => stats?.wf?.[id] !== undefined)
+		) && <WiFiChart system={system} {...coreProps} />
+	const network = (bandwidth || wifi || hasNetworkMonitors) && (
+		<>
+			{(bandwidth || wifi) && (
+				<div className={chartGrid}>
+					{bandwidth}
+					{wifi}
+				</div>
+			)}
+			{hasNetworkMonitors && <LazyNetworkMonitorsTable systemId={system.id} />}
+		</>
+	)
+	const containers = (
+		<ContainerPanel
+			systemId={system.id}
+			{...coreProps}
+			isPodman={isPodman}
+			configs={containerChartConfigs}
+			chartLoading={chartLoading}
+			showChart={showChart}
+			supportsContainersTable={supportsContainersTable}
+		/>
+	)
+	const emptyView = (
+		<p className="px-1 py-2 text-sm text-muted-foreground">
+			<Trans>No charts or tables to display.</Trans>
+		</p>
+	)
 
 	function sectionedLayout() {
 		function setSectionCollapsed(sectionId: string, collapsed: boolean) {
@@ -115,75 +199,34 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 			)
 		}
 
-		const chartGrid = "grid xl:grid-cols-2 gap-4"
-		const hasSensors = dataEmpty || systemStats.some(({ stats }) => stats?.t || stats?.f || stats?.bat || stats?.bats)
 		const sections = [
 			{
 				id: "temperatures",
 				title: <Trans>Temperatures &amp; Sensors</Trans>,
-				content: hasSensors && (
+				content: (temperature || fans || battery) && (
 					<div className={chartGrid}>
-						<TemperatureChart {...coreProps} />
-						<FanChart {...coreProps} />
-						<BatteryChart system={system} {...coreProps} />
+						{temperature}
+						{fans}
+						{battery}
 					</div>
 				),
 			},
 			{
 				id: "cpu-memory",
 				title: <Trans>CPU &amp; Memory</Trans>,
-				content: (
+				content: (cpu || cpuPower || load || memory || swap) && (
 					<div className={chartGrid}>
-						<CpuChart {...coreProps} />
-						<LoadAverageChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />
-						<MemoryChart {...coreProps} />
-						<SwapChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} systemStats={systemStats} />
+						{cpu}
+						{cpuPower}
+						{load}
+						{memory}
+						{swap}
 					</div>
 				),
 			},
-			{
-				id: "gpu",
-				title: <Trans>GPU</Trans>,
-				content: hasGpu && (
-					<GpuCharts
-						chartData={chartData}
-						grid={grid}
-						dataEmpty={dataEmpty}
-						lastGpus={(lastGpus ?? {}) as Record<string, GPUData>}
-						hasGpuEnginesData={hasGpuEnginesData}
-					>
-						{hasGpuPowerData && <GpuPowerChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />}
-					</GpuCharts>
-				),
-			},
-			{
-				id: "storage",
-				title: <Trans>Storage</Trans>,
-				content: (
-					<>
-						<div className={chartGrid}>
-							<RootDiskCharts systemData={systemData} />
-						</div>
-						<ExtraFsCharts systemData={systemData} />
-						{hasZfs && <ZfsCharts systemData={systemData} />}
-						{hasZfs && <LazyZfsTable systemId={system.id} />}
-						{maybeHasSmartData && <LazySmartTable systemId={system.id} />}
-					</>
-				),
-			},
-			{
-				id: "network",
-				title: <Trans>Network</Trans>,
-				content: (
-					<>
-						<div className={chartGrid}>
-							<BandwidthChart {...coreProps} systemStats={systemStats} />
-							<WiFiChart system={system} {...coreProps} />
-						</div>
-						{hasNetworkMonitors && <LazyNetworkMonitorsTable systemId={system.id} />}
-					</>
-				),
-			},
+			{ id: "gpu", title: <Trans>GPU</Trans>, content: gpu },
+			{ id: "storage", title: <Trans>Storage</Trans>, content: storage },
+			{ id: "network", title: <Trans>Network</Trans>, content: network },
 			{
 				id: "services",
 				title:
@@ -202,6 +245,8 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				),
 			},
 		].filter(({ content }) => Boolean(content))
+
+		if (sections.length === 0) return emptyView
 
 		return (
 			<>
@@ -256,128 +301,72 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	}
 
 	function tabbedLayout() {
-		return (
-			<Tabs value={activeTab} onValueChange={setActiveTab} className="contents">
-				<TabsList className="h-11 p-1.5 w-full shadow-xs overflow-auto justify-start">
-					<TabsTrigger value="core" className="w-full flex items-center gap-1.5">
-						<CpuIcon className="size-3.5" />
-						<Trans context="Core system metrics">Core</Trans>
-					</TabsTrigger>
-					<TabsTrigger value="network" className="w-full flex items-center gap-1.5">
-						<NetworkIcon className="size-3.5" />
-						<Trans>Network</Trans>
-					</TabsTrigger>
-					<TabsTrigger value="disk" className="w-full flex items-center gap-1.5">
-						<HardDriveIcon className="size-3.5" />
-						<Trans>Disk</Trans>
-					</TabsTrigger>
-					{hasGpu && (
-						<TabsTrigger value="gpu" className="w-full flex items-center gap-2">
-							<GpuIcon className="size-3.5" />
-							<Trans>GPU</Trans>
-						</TabsTrigger>
-					)}
-					{hasContainers && (
-						<TabsTrigger value="containers" className="w-full flex items-center gap-2">
-							<ContainerIcon className="size-3.5" />
-							<Trans>Containers</Trans>
-						</TabsTrigger>
-					)}
-					{hasSystemd && (
-						<TabsTrigger value="services" className="w-full flex items-center gap-2">
-							<TerminalSquareIcon className="size-3.5" />
-							<Trans>Services</Trans>
-						</TabsTrigger>
-					)}
-					{packageUpdates && (
-						<TabsTrigger value="updates" className="w-full flex items-center gap-2">
-							<PackageIcon className="size-3.5" />
-							<Trans>Updates</Trans>
-						</TabsTrigger>
-					)}
-				</TabsList>
-
-				<TabsContent value="core" forceMount className={activeTab === "core" ? "contents" : "hidden"}>
-					<div className="grid xl:grid-cols-2 gap-4">
-						<CpuChart {...coreProps} />
-						<LoadAverageChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />
-						<MemoryChart {...coreProps} />
-						<SwapChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} systemStats={systemStats} />
-						<TemperatureChart {...coreProps} setPageBottomExtraMargin={setPageBottomExtraMargin} />
-						<FanChart {...coreProps} />
-						<BatteryChart system={system} {...coreProps} />
-						{pageBottomExtraMargin > 0 && <div style={{ marginBottom: pageBottomExtraMargin }}></div>}
+		const tabs = [
+			{
+				id: "core",
+				title: <Trans context="Core system metrics">Core</Trans>,
+				Icon: CpuIcon,
+				content: (cpu || cpuPower || load || memory || swap || temperature || fans || battery) && (
+					<div className={chartGrid}>
+						{cpu}
+						{cpuPower}
+						{load}
+						{memory}
+						{swap}
+						{temperature}
+						{fans}
+						{battery}
+						{temperature && pageBottomExtraMargin > 0 && <div style={{ marginBottom: pageBottomExtraMargin }} />}
 					</div>
-				</TabsContent>
+				),
+			},
+			{ id: "network", title: <Trans>Network</Trans>, Icon: NetworkIcon, content: network },
+			{ id: "disk", title: <Trans>Disk</Trans>, Icon: HardDriveIcon, content: storage },
+			{ id: "gpu", title: <Trans>GPU</Trans>, Icon: GpuIcon, content: gpu },
+			{
+				id: "containers",
+				title: <Trans>Containers</Trans>,
+				Icon: ContainerIcon,
+				content: hasContainers && containers,
+			},
+			{
+				id: "services",
+				title: <Trans>Services</Trans>,
+				Icon: TerminalSquareIcon,
+				content: hasSystemd && <SystemdTable systemId={system.id} />,
+			},
+			{
+				id: "updates",
+				title: <Trans>Updates</Trans>,
+				Icon: PackageIcon,
+				content: packageUpdates && <LazyPackageUpdatesTable systemId={system.id} counts={packageUpdates} />,
+			},
+		].filter(({ content }) => Boolean(content))
 
-				<TabsContent value="network" forceMount className={activeTab === "network" ? "contents" : "hidden"}>
-					{mountedTabs.has("network") && (
-						<>
-							<div className="grid xl:grid-cols-2 gap-4">
-								<BandwidthChart {...coreProps} systemStats={systemStats} />
-								<WiFiChart system={system} {...coreProps} />
-							</div>
-							{hasNetworkMonitors && <LazyNetworkMonitorsTable systemId={system.id} />}
-						</>
-					)}
-				</TabsContent>
+		tabsRef.current = tabs.map(({ id }) => id)
+		if (tabs.length === 0) return emptyView
 
-				<TabsContent value="disk" forceMount className={activeTab === "disk" ? "contents" : "hidden"}>
-					{mountedTabs.has("disk") && (
-						<>
-							<div className="grid xl:grid-cols-2 gap-4">
-								<RootDiskCharts systemData={systemData} />
-							</div>
-							<ExtraFsCharts systemData={systemData} />
-							{hasZfs && <ZfsCharts systemData={systemData} />}
-							{hasZfs && <LazyZfsTable systemId={system.id} />}
-							{maybeHasSmartData && <LazySmartTable systemId={system.id} />}
-						</>
-					)}
-				</TabsContent>
+		const selectedTab = tabsRef.current.includes(activeTab) ? activeTab : tabs[0].id
 
-				{hasGpu && (
-					<TabsContent value="gpu" forceMount className={activeTab === "gpu" ? "contents" : "hidden"}>
-						<GpuCharts
-							chartData={chartData}
-							grid={grid}
-							dataEmpty={dataEmpty}
-							lastGpus={(lastGpus ?? {}) as Record<string, GPUData>}
-							hasGpuEnginesData={hasGpuEnginesData}
-						>
-							{hasGpuPowerData && <GpuPowerChart chartData={chartData} grid={grid} dataEmpty={dataEmpty} />}
-						</GpuCharts>
-					</TabsContent>
-				)}
-
-				{hasContainers && (
-					<TabsContent value="containers" forceMount className={activeTab === "containers" ? "contents" : "hidden"}>
-						{mountedTabs.has("containers") && (
-							<ContainerPanel
-								systemId={system.id}
-								chartData={chartData}
-								grid={grid}
-								dataEmpty={dataEmpty}
-								isPodman={isPodman}
-								configs={containerChartConfigs}
-								chartLoading={chartLoading}
-								supportsContainersTable={supportsContainersTable}
-							/>
-						)}
-					</TabsContent>
-				)}
-
-				{hasSystemd && (
-					<TabsContent value="services" forceMount className={activeTab === "services" ? "contents" : "hidden"}>
-						{mountedTabs.has("services") && <SystemdTable systemId={system.id} />}
-					</TabsContent>
-				)}
-
-				{packageUpdates && (
-					<TabsContent value="updates" forceMount className={activeTab === "updates" ? "contents" : "hidden"}>
-						{mountedTabs.has("updates") && <LazyPackageUpdatesTable systemId={system.id} counts={packageUpdates} />}
-					</TabsContent>
-				)}
+		return (
+			<Tabs value={selectedTab} onValueChange={setActiveTab} className="contents">
+				<TabsList className="h-11 p-1.5 w-full shadow-xs overflow-auto justify-start">
+					{tabs.map(({ id, title, Icon }) => (
+						<TabsTrigger key={id} value={id} className="w-full flex items-center gap-1.5">
+							<Icon className="size-3.5" />
+							{title}
+						</TabsTrigger>
+					))}
+				</TabsList>
+				{tabs.map(({ id, content }) => {
+					const selected = id === selectedTab
+					const defer = id === "network" || id === "disk" || id === "containers" || id === "updates"
+					return (
+						<TabsContent key={id} value={id} forceMount className={selected ? "contents" : "hidden"}>
+							{(!defer || selected || mountedTabs.has(id)) && content}
+						</TabsContent>
+					)
+				})}
 			</Tabs>
 		)
 	}
@@ -417,16 +406,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 						{sectionedLayout()}
 					</TabsContent>
 					<TabsContent value="containers" className="mt-0 grid min-w-0 gap-4 [&_.text-card-title]:text-lg">
-						<ContainerPanel
-							systemId={system.id}
-							chartData={chartData}
-							grid={grid}
-							dataEmpty={dataEmpty}
-							isPodman={isPodman}
-							configs={containerChartConfigs}
-							chartLoading={chartLoading}
-							supportsContainersTable={supportsContainersTable}
-						/>
+						{containers}
 					</TabsContent>
 				</Tabs>
 			)}

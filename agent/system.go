@@ -153,6 +153,7 @@ func (a *Agent) updateSystemDetails(updateFunc func(details *system.Details)) {
 // Returns current info, stats about the host system
 func (a *Agent) getSystemStats(cacheTimeMs uint16) system.Stats {
 	var systemStats system.Stats
+	systemStats.CpuPower = readCpuPower(os.Getenv("CPU_POWER_FILE"))
 
 	// battery
 	if batteries, err := battery.GetBatteryStats(); err == nil {

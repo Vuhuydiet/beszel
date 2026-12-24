@@ -103,15 +103,6 @@ export const diskDataFns = {
 			(stats?.efs?.[name]?.diosm?.[5] ?? 0) / 100,
 }
 
-export function RootDiskCharts({ systemData }: { systemData: SystemData }) {
-	return (
-		<>
-			<DiskUsageChart systemData={systemData} />
-			<DiskIOChart systemData={systemData} />
-		</>
-	)
-}
-
 export function DiskUsageChart({ systemData, extraFsName }: { systemData: SystemData; extraFsName?: string }) {
 	const { chartData, grid, dataEmpty } = systemData
 
@@ -265,7 +256,15 @@ export function DiskUtilizationChart({ systemData, extraFsName }: { systemData: 
 	)
 }
 
-export function ExtraFsCharts({ systemData }: { systemData: SystemData }) {
+export function ExtraFsCharts({
+	systemData,
+	showUsage,
+	showIO,
+}: {
+	systemData: SystemData
+	showUsage: boolean
+	showIO: boolean
+}) {
 	const { systemStats } = systemData.chartData
 
 	const extraFs = systemStats?.at(-1)?.stats.efs
@@ -276,20 +275,14 @@ export function ExtraFsCharts({ systemData }: { systemData: SystemData }) {
 
 	return (
 		<div className="grid xl:grid-cols-2 gap-4">
-			{Object.keys(extraFs).sort((a, b) => a.localeCompare(b)).map((extraFsName) => {
-				let diskSize = systemStats.at(-1)?.stats.efs?.[extraFsName].d ?? NaN
-				// round to nearest GB
-				if (diskSize >= 100) {
-					diskSize = Math.round(diskSize)
-				}
-				return (
+			{Object.keys(extraFs)
+				.sort((a, b) => a.localeCompare(b))
+				.map((extraFsName) => (
 					<div key={extraFsName} className="contents">
-						<DiskUsageChart systemData={systemData} extraFsName={extraFsName} />
-
-						<DiskIOChart systemData={systemData} extraFsName={extraFsName} />
+						{showUsage && <DiskUsageChart systemData={systemData} extraFsName={extraFsName} />}
+						{showIO && <DiskIOChart systemData={systemData} extraFsName={extraFsName} />}
 					</div>
-				)
-			})}
+				))}
 		</div>
 	)
 }

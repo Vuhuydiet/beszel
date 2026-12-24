@@ -12,6 +12,7 @@ import {
 	DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { useBrowserStorage } from "@/lib/utils"
+import type { SystemChart } from "@/lib/system-charts"
 import type { ChartData } from "@/types"
 import ContainersTable from "../../containers-table/containers-table"
 import { ContainerCpuChart } from "./charts/cpu-charts"
@@ -24,15 +25,16 @@ type ContainerChartsProps = {
 	dataEmpty: boolean
 	isPodman: boolean
 	configs: ContainerChartConfigs
+	showChart: (chart: SystemChart) => boolean
 	hiddenContainers?: ReadonlySet<string>
 }
 
-export function ContainerCharts({ configs, ...chartProps }: ContainerChartsProps) {
+function ContainerCharts({ configs, showChart, ...chartProps }: ContainerChartsProps) {
 	return (
 		<div className="grid xl:grid-cols-2 gap-4">
-			<ContainerCpuChart {...chartProps} cpuConfig={configs.cpu} />
-			<ContainerMemoryChart {...chartProps} memoryConfig={configs.memory} />
-			<ContainerNetworkChart {...chartProps} networkConfig={configs.network} />
+			{showChart("containerCpu") && <ContainerCpuChart {...chartProps} cpuConfig={configs.cpu} />}
+			{showChart("containerMemory") && <ContainerMemoryChart {...chartProps} memoryConfig={configs.memory} />}
+			{showChart("containerNetwork") && <ContainerNetworkChart {...chartProps} networkConfig={configs.network} />}
 		</div>
 	)
 }
@@ -42,6 +44,7 @@ export function ContainerPanel({
 	chartLoading,
 	supportsContainersTable,
 	configs,
+	showChart,
 	...chartProps
 }: Omit<ContainerChartsProps, "hiddenContainers"> & {
 	systemId: string
@@ -52,6 +55,10 @@ export function ContainerPanel({
 	const hiddenContainers = useMemo(() => new Set(hiddenNames), [hiddenNames])
 	const names = Object.keys(configs.cpu).sort((a, b) => a.localeCompare(b))
 	const visibleCount = names.filter((name) => !hiddenContainers.has(name)).length
+
+	if (!showChart("containerCpu") && !showChart("containerMemory") && !showChart("containerNetwork")) {
+		return supportsContainersTable ? <ContainersTable systemId={systemId} /> : null
+	}
 
 	return (
 		<>
@@ -94,7 +101,9 @@ export function ContainerPanel({
 					</DropdownMenu>
 				</div>
 			)}
-			{visibleCount > 0 && <ContainerCharts {...chartProps} configs={configs} hiddenContainers={hiddenContainers} />}
+			{visibleCount > 0 && (
+				<ContainerCharts {...chartProps} configs={configs} showChart={showChart} hiddenContainers={hiddenContainers} />
+			)}
 			{!chartLoading && visibleCount === 0 && (
 				<p className="px-1 py-2 text-sm text-muted-foreground">
 					{names.length ? (

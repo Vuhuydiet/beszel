@@ -299,7 +299,8 @@ export function useSystemData(id: string) {
 			if (displayMode === "tabs") {
 				if (!e.shiftKey) {
 					const tabs = tabsRef.current
-					const currentIdx = tabs.indexOf(activeTab)
+					if (tabs.length === 0) return
+					const currentIdx = Math.max(0, tabs.indexOf(activeTab))
 					const nextIdx = isLeft ? (currentIdx - 1 + tabs.length) % tabs.length : (currentIdx + 1) % tabs.length
 					setActiveTab(tabs[nextIdx])
 					return
@@ -337,12 +338,10 @@ export function useSystemData(id: string) {
 	const lastGpus = systemStats.at(-1)?.stats?.g
 	const isPodman = details?.podman ?? system.info?.p ?? false
 
-	let hasGpuData = false
 	let hasGpuEnginesData = false
 	let hasGpuPowerData = false
 
 	if (lastGpus) {
-		hasGpuData = Object.keys(lastGpus).length > 0
 		for (let i = 0; i < systemStats.length && (!hasGpuEnginesData || !hasGpuPowerData); i++) {
 			const gpus = systemStats[i].stats?.g
 			if (!gpus) continue
@@ -380,7 +379,6 @@ export function useSystemData(id: string) {
 		dataEmpty,
 		isPodman,
 		lastGpus,
-		hasGpuData,
 		hasGpuEnginesData,
 		hasGpuPowerData,
 	}

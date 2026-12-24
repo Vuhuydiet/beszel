@@ -56,6 +56,34 @@ export function CpuChart({
 	)
 }
 
+export function CpuPowerChart({
+	chartData,
+	grid,
+	dataEmpty,
+}: {
+	chartData: ChartData
+	grid: boolean
+	dataEmpty: boolean
+}) {
+	return (
+		<ChartCard empty={dataEmpty} grid={grid} title={t`CPU Power Draw`} description={t`Average CPU package power`}>
+			<AreaChartDefault
+				chartData={chartData}
+				dataPoints={[
+					{
+						label: t`CPU Power Draw`,
+						dataKey: ({ stats }) => stats?.cpupw,
+						color: 1,
+						opacity: 0.4,
+					},
+				]}
+				tickFormatter={(val) => `${toFixedFloat(val, 2)} W`}
+				contentFormatter={({ value }) => `${decimalString(value)} W`}
+			/>
+		</ChartCard>
+	)
+}
+
 export function ContainerCpuChart({
 	chartData,
 	grid,

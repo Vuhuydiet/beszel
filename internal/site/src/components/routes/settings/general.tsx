@@ -9,16 +9,20 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Separator } from "@/components/ui/separator"
 import Slider from "@/components/ui/slider"
+import { Switch } from "@/components/ui/switch"
 import { HourFormat, Unit } from "@/lib/enums"
 import { dynamicActivate } from "@/lib/i18n"
 import languages from "@/lib/languages"
 import { $userSettings, defaultLayoutWidth, getUserChartTime, resetSystemChartTime } from "@/lib/stores"
+import { systemChartGroups, type SystemChart } from "@/lib/system-charts"
 import { chartTimeData, currentHour12 } from "@/lib/utils"
 import type { UserSettings } from "@/types"
 import { saveSettings } from "./layout"
 
 export default function SettingsProfilePage({ userSettings }: { userSettings: UserSettings }) {
 	const [isLoading, setIsLoading] = useState(false)
+	const [chartVisibilityDraft, setChartVisibilityDraft] = useState<SystemChart[]>()
+	const hiddenCharts = chartVisibilityDraft ?? userSettings.hiddenCharts ?? []
 	const { i18n } = useLingui()
 	const currentUserSettings = useStore($userSettings)
 	const layoutWidth = currentUserSettings.layoutWidth ?? defaultLayoutWidth
@@ -31,7 +35,7 @@ export default function SettingsProfilePage({ userSettings }: { userSettings: Us
 		setIsLoading(true)
 		const formData = new FormData(e.target as HTMLFormElement)
 		const data = Object.fromEntries(formData) as Partial<UserSettings>
-		await saveSettings(data)
+		await saveSettings(chartVisibilityDraft ? { ...data, hiddenCharts: chartVisibilityDraft } : data)
 		if (getUserChartTime() !== chartTime) {
 			resetSystemChartTime()
 		}
@@ -162,6 +166,34 @@ export default function SettingsProfilePage({ userSettings }: { userSettings: Us
 								</SelectContent>
 							</Select>
 						</div>
+					</div>
+				</div>
+				<Separator />
+				<div className="grid gap-4">
+					<h3 className="text-lg font-medium">
+						<Trans>System chart visibility</Trans>
+					</h3>
+					<div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
+						{systemChartGroups.map(({ label, charts }) => (
+							<fieldset key={Object.keys(charts)[0]} className="min-w-0 rounded-lg border px-3 pb-2">
+								<legend className="px-1 text-sm font-medium">{label()}</legend>
+								{(Object.entries(charts) as [SystemChart, () => string][]).map(([chart, chartLabel]) => (
+									<div key={chart} className="flex items-center justify-between gap-2 py-1.5">
+										<Label htmlFor={`show-chart-${chart}`}>{chartLabel()}</Label>
+										<Switch
+											id={`show-chart-${chart}`}
+											disabled={isLoading}
+											checked={!hiddenCharts.includes(chart)}
+											onCheckedChange={(checked) =>
+												setChartVisibilityDraft(
+													checked ? hiddenCharts.filter((item) => item !== chart) : [...hiddenCharts, chart]
+												)
+											}
+										/>
+									</div>
+								))}
+							</fieldset>
+						))}
 					</div>
 				</div>
 				<Separator />

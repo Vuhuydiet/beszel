@@ -104,6 +104,8 @@ export function GpuCharts({
 	dataEmpty,
 	lastGpus,
 	hasGpuEnginesData,
+	showUsage,
+	showVram,
 	children,
 }: {
 	chartData: ChartData
@@ -111,9 +113,11 @@ export function GpuCharts({
 	dataEmpty: boolean
 	lastGpus: Record<string, GPUData>
 	hasGpuEnginesData: boolean
+	showUsage: boolean
+	showVram: boolean
 	children?: ReactNode
 }) {
-	const gpuIds = Object.keys(lastGpus)
+	const gpuIds = Object.keys(lastGpus).filter((id) => showUsage || (showVram && (lastGpus[id].mt ?? 0) > 0))
 	return (
 		<div className="grid gap-4">
 			{(children || hasGpuEnginesData) && (
@@ -138,28 +142,30 @@ export function GpuCharts({
 						const gpu = lastGpus[id] as GPUData
 						return (
 							<Fragment key={id}>
-								<ChartCard
-									empty={dataEmpty}
-									grid={grid}
-									title={`${gpu.n} ${t`Usage`}`}
-									description={t`Average utilization of ${gpu.n}`}
-								>
-									<AreaChartDefault
-										chartData={chartData}
-										dataPoints={[
-											{
-												label: t`Usage`,
-												dataKey: ({ stats }) => stats?.g?.[id]?.u ?? 0,
-												color: 1,
-												opacity: 0.35,
-											},
-										]}
-										tickFormatter={(val) => `${toFixedFloat(val, 2)}%`}
-										contentFormatter={({ value }) => `${decimalString(value)}%`}
-									/>
-								</ChartCard>
+								{showUsage && (
+									<ChartCard
+										empty={dataEmpty}
+										grid={grid}
+										title={`${gpu.n} ${t`Usage`}`}
+										description={t`Average utilization of ${gpu.n}`}
+									>
+										<AreaChartDefault
+											chartData={chartData}
+											dataPoints={[
+												{
+													label: t`Usage`,
+													dataKey: ({ stats }) => stats?.g?.[id]?.u ?? 0,
+													color: 1,
+													opacity: 0.35,
+												},
+											]}
+											tickFormatter={(val) => `${toFixedFloat(val, 2)}%`}
+											contentFormatter={({ value }) => `${decimalString(value)}%`}
+										/>
+									</ChartCard>
+								)}
 
-								{(gpu.mt ?? 0) > 0 && (
+								{showVram && (gpu.mt ?? 0) > 0 && (
 									<ChartCard
 										empty={dataEmpty}
 										grid={grid}
