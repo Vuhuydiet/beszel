@@ -1,6 +1,6 @@
 /** biome-ignore-all lint/correctness/useUniqueElementIds: component is only rendered once */
 import { Trans, useLingui } from "@lingui/react/macro"
-import { LanguagesIcon, LoaderCircleIcon, SaveIcon } from "lucide-react"
+import { ArrowDownIcon, ArrowUpIcon, LanguagesIcon, LoaderCircleIcon, SaveIcon } from "lucide-react"
 import { useState } from "react"
 import { useStore } from "@nanostores/react"
 import { Button } from "@/components/ui/button"
@@ -14,7 +14,14 @@ import { HourFormat, Unit } from "@/lib/enums"
 import { dynamicActivate } from "@/lib/i18n"
 import languages from "@/lib/languages"
 import { $userSettings, defaultLayoutWidth, getUserChartTime, resetSystemChartTime } from "@/lib/stores"
-import { systemChartGroups, type SystemChart } from "@/lib/system-charts"
+import {
+	defaultHostSectionOrder,
+	getHostSectionOrder,
+	type HostSection,
+	hostSectionLabels,
+	type SystemChart,
+	systemChartGroups,
+} from "@/lib/system-charts"
 import { chartTimeData, currentHour12 } from "@/lib/utils"
 import type { UserSettings } from "@/types"
 import { saveSettings } from "./layout"
@@ -23,7 +30,9 @@ export default function SettingsProfilePage({ userSettings }: { userSettings: Us
 	const [isLoading, setIsLoading] = useState(false)
 	const [chartVisibilityDraft, setChartVisibilityDraft] = useState<SystemChart[]>()
 	const hiddenCharts = chartVisibilityDraft ?? userSettings.hiddenCharts ?? []
-	const { i18n } = useLingui()
+	const [sectionOrderDraft, setSectionOrderDraft] = useState<HostSection[]>()
+	const sectionOrder = sectionOrderDraft ?? getHostSectionOrder(userSettings.hostSectionOrder)
+	const { i18n, t } = useLingui()
 	const currentUserSettings = useStore($userSettings)
 	const layoutWidth = currentUserSettings.layoutWidth ?? defaultLayoutWidth
 	// without a value the hidden select submits an empty string, which would persist
@@ -35,11 +44,21 @@ export default function SettingsProfilePage({ userSettings }: { userSettings: Us
 		setIsLoading(true)
 		const formData = new FormData(e.target as HTMLFormElement)
 		const data = Object.fromEntries(formData) as Partial<UserSettings>
-		await saveSettings(chartVisibilityDraft ? { ...data, hiddenCharts: chartVisibilityDraft } : data)
+		if (chartVisibilityDraft) data.hiddenCharts = chartVisibilityDraft
+		if (sectionOrderDraft) data.hostSectionOrder = sectionOrderDraft
+		await saveSettings(data)
 		if (getUserChartTime() !== chartTime) {
 			resetSystemChartTime()
 		}
 		setIsLoading(false)
+	}
+
+	function moveSection(index: number, offset: number) {
+		const order = [...sectionOrder]
+		const nextIndex = index + offset
+		order[index] = sectionOrder[nextIndex]
+		order[nextIndex] = sectionOrder[index]
+		setSectionOrderDraft(order)
 	}
 
 	return (
@@ -167,6 +186,57 @@ export default function SettingsProfilePage({ userSettings }: { userSettings: Us
 							</Select>
 						</div>
 					</div>
+				</div>
+				<Separator />
+				<div className="grid gap-2">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<h3 id="host-section-order" className="text-lg font-medium">
+							<Trans>Host section order</Trans>
+						</h3>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							disabled={isLoading || sectionOrder.every((section, index) => section === defaultHostSectionOrder[index])}
+							onClick={() => setSectionOrderDraft(defaultHostSectionOrder)}
+						>
+							<Trans>Reset order</Trans>
+						</Button>
+					</div>
+					<ol aria-labelledby="host-section-order" className="divide-y rounded-lg border">
+						{sectionOrder.map((section, index) => {
+							const label = hostSectionLabels[section]()
+							return (
+								<li key={section} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
+									<span>{label}</span>
+									<div className="flex gap-1">
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="size-9"
+											aria-label={t`Move ${label} up`}
+											disabled={isLoading || index === 0}
+											onClick={() => moveSection(index, -1)}
+										>
+											<ArrowUpIcon className="size-4" aria-hidden="true" />
+										</Button>
+										<Button
+											type="button"
+											variant="ghost"
+											size="icon"
+											className="size-9"
+											aria-label={t`Move ${label} down`}
+											disabled={isLoading || index === sectionOrder.length - 1}
+											onClick={() => moveSection(index, 1)}
+										>
+											<ArrowDownIcon className="size-4" aria-hidden="true" />
+										</Button>
+									</div>
+								</li>
+							)
+						})}
+					</ol>
 				</div>
 				<Separator />
 				<div className="grid gap-4">

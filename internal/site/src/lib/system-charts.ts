@@ -1,8 +1,27 @@
 import { t } from "@lingui/core/macro"
 
+export const hostSectionLabels = {
+	temperatures: () => t`Temperatures & Sensors`,
+	"cpu-memory": () => t`CPU & Memory`,
+	gpu: () => t`GPU`,
+	storage: () => t`Storage`,
+	network: () => t`Network`,
+	services: () => t`Services & Updates`,
+}
+
+export type HostSection = keyof typeof hostSectionLabels
+export const defaultHostSectionOrder = Object.keys(hostSectionLabels) as HostSection[]
+
+export function getHostSectionOrder(savedOrder?: HostSection[]): HostSection[] {
+	const order = Array.isArray(savedOrder) ? savedOrder : []
+	return [...new Set([...order, ...defaultHostSectionOrder])].filter(
+		(section) => typeof section === "string" && Object.hasOwn(hostSectionLabels, section)
+	)
+}
+
 export const systemChartGroups = [
 	{
-		label: () => t`Temperatures & Sensors`,
+		label: hostSectionLabels.temperatures,
 		charts: {
 			temperature: () => t`Temperature`,
 			fans: () => t`Fans`,
@@ -10,7 +29,7 @@ export const systemChartGroups = [
 		},
 	},
 	{
-		label: () => t`CPU & Memory`,
+		label: hostSectionLabels["cpu-memory"],
 		charts: {
 			cpu: () => t`CPU Usage`,
 			cpuPower: () => t`CPU Power Draw`,
@@ -20,7 +39,7 @@ export const systemChartGroups = [
 		},
 	},
 	{
-		label: () => t`GPU`,
+		label: hostSectionLabels.gpu,
 		charts: {
 			gpuUsage: () => t`GPU Usage`,
 			gpuVram: () => t`GPU Memory`,
@@ -29,7 +48,7 @@ export const systemChartGroups = [
 		},
 	},
 	{
-		label: () => t`Storage`,
+		label: hostSectionLabels.storage,
 		charts: {
 			diskUsage: () => t`Disk Usage`,
 			diskIO: () => t`Disk I/O`,
@@ -38,7 +57,7 @@ export const systemChartGroups = [
 		},
 	},
 	{
-		label: () => t`Network`,
+		label: hostSectionLabels.network,
 		charts: {
 			bandwidth: () => t`Bandwidth`,
 			wifi: () => t`Wi-Fi signal`,

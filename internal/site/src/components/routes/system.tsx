@@ -1,9 +1,8 @@
 import { memo, useState, useSyncExternalStore } from "react"
-import { t } from "@lingui/core/macro"
-import { Trans } from "@lingui/react/macro"
+import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { $userSettings } from "@/lib/stores"
-import type { SystemChart } from "@/lib/system-charts"
+import { getHostSectionOrder, hostSectionLabels, type SystemChart } from "@/lib/system-charts"
 import { connectedWiFi } from "@/lib/wifi"
 import { compareSemVer, parseSemVer, supportsNetworkMonitors } from "@/lib/utils"
 import { SystemStatus } from "@/lib/enums"
@@ -54,7 +53,8 @@ function getSectionTab() {
 
 export default memo(function SystemDetail({ id }: { id: string }) {
 	const systemData = useSystemData(id)
-	const { hiddenCharts } = useStore($userSettings)
+	const { t } = useLingui()
+	const { hiddenCharts, hostSectionOrder } = useStore($userSettings)
 	const showChart = (chart: SystemChart) => !hiddenCharts?.includes(chart)
 	const sectionTab = useSyncExternalStore(subscribeToSectionTab, getSectionTab)
 
@@ -199,52 +199,41 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 			)
 		}
 
-		const sections = [
-			{
-				id: "temperatures",
-				title: <Trans>Temperatures &amp; Sensors</Trans>,
-				content: (temperature || fans || battery) && (
-					<div className={chartGrid}>
-						{temperature}
-						{fans}
-						{battery}
-					</div>
-				),
-			},
-			{
-				id: "cpu-memory",
-				title: <Trans>CPU &amp; Memory</Trans>,
-				content: (cpu || cpuPower || load || memory || swap) && (
-					<div className={chartGrid}>
-						{cpu}
-						{cpuPower}
-						{load}
-						{memory}
-						{swap}
-					</div>
-				),
-			},
-			{ id: "gpu", title: <Trans>GPU</Trans>, content: gpu },
-			{ id: "storage", title: <Trans>Storage</Trans>, content: storage },
-			{ id: "network", title: <Trans>Network</Trans>, content: network },
-			{
-				id: "services",
-				title:
-					hasSystemd && packageUpdates ? (
-						<Trans>Services &amp; Updates</Trans>
-					) : hasSystemd ? (
-						<Trans>Services</Trans>
-					) : (
-						<Trans>Package Updates</Trans>
-					),
-				content: (hasSystemd || packageUpdates) && (
-					<>
-						{hasSystemd && <LazySystemdTable systemId={system.id} />}
-						{packageUpdates && <LazyPackageUpdatesTable systemId={system.id} counts={packageUpdates} />}
-					</>
-				),
-			},
-		].filter(({ content }) => Boolean(content))
+		const sectionContent = {
+			temperatures: (temperature || fans || battery) && (
+				<div className={chartGrid}>
+					{temperature}
+					{fans}
+					{battery}
+				</div>
+			),
+			"cpu-memory": (cpu || cpuPower || load || memory || swap) && (
+				<div className={chartGrid}>
+					{cpu}
+					{cpuPower}
+					{load}
+					{memory}
+					{swap}
+				</div>
+			),
+			gpu,
+			storage,
+			network,
+			services: (hasSystemd || packageUpdates) && (
+				<>
+					{hasSystemd && <LazySystemdTable systemId={system.id} />}
+					{packageUpdates && <LazyPackageUpdatesTable systemId={system.id} counts={packageUpdates} />}
+				</>
+			),
+		}
+		const servicesTitle = !hasSystemd ? t`Package Updates` : packageUpdates ? hostSectionLabels.services() : t`Services`
+		const sections = getHostSectionOrder(hostSectionOrder)
+			.filter((id) => sectionContent[id])
+			.map((id) => ({
+				id,
+				title: id === "services" ? servicesTitle : hostSectionLabels[id](),
+				content: sectionContent[id],
+			}))
 
 		if (sections.length === 0) return emptyView
 

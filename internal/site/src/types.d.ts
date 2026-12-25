@@ -1,6 +1,6 @@
 import type { RecordModel } from "pocketbase"
 import type { Unit, Os, BatteryState, HourFormat, ConnectionType, ServiceStatus, ServiceSubState } from "@/lib/enums"
-import type { SystemChart } from "@/lib/system-charts"
+import type { HostSection, SystemChart } from "@/lib/system-charts"
 
 // global window properties
 declare global {
@@ -396,6 +396,7 @@ export interface UserSettings {
 	/** may be missing in settings stored by older versions -- use getUserChartTime() */
 	chartTime?: ChartTimes
 	hiddenCharts?: SystemChart[]
+	hostSectionOrder?: HostSection[]
 	emails?: string[]
 	webhooks?: string[]
 	unitTemp?: Unit
