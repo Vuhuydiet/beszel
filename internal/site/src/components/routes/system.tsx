@@ -2,18 +2,25 @@ import { memo, useState, useSyncExternalStore } from "react"
 import { Trans, useLingui } from "@lingui/react/macro"
 import { useStore } from "@nanostores/react"
 import { $userSettings } from "@/lib/stores"
-import { getHostSectionOrder, hostSectionLabels, type SystemChart } from "@/lib/system-charts"
+import {
+	getChartOrder,
+	getCustomChartOrder,
+	getHostSectionOrder,
+	hostSectionLabels,
+	type SystemChart,
+} from "@/lib/system-charts"
 import { connectedWiFi } from "@/lib/wifi"
 import { compareSemVer, parseSemVer, supportsNetworkMonitors } from "@/lib/utils"
 import { SystemStatus } from "@/lib/enums"
 import type { GPUData } from "@/types"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { renderChartCards, SystemChartGrids, type SystemChartCard } from "./system/chart-order"
 import InfoBar from "./system/info-bar"
 import { useSystemData } from "./system/use-system-data"
 import { CpuChart, CpuPowerChart } from "./system/charts/cpu-charts"
 import { hasSwapData, MemoryChart, SwapChart } from "./system/charts/memory-charts"
-import { DiskUsageChart, DiskIOChart, ExtraFsCharts } from "./system/charts/disk-charts"
-import { ZfsCharts } from "./system/charts/storage-pool-charts"
+import { DiskUsageChart, DiskIOChart, extraFsChartCards } from "./system/charts/disk-charts"
+import { zfsChartCards } from "./system/charts/storage-pool-charts"
 import { BandwidthChart } from "./system/charts/network-charts"
 import { TemperatureChart, FanChart, BatteryChart } from "./system/charts/sensor-charts"
 import { WiFiChart } from "./system/charts/wifi-chart"
@@ -54,7 +61,7 @@ function getSectionTab() {
 export default memo(function SystemDetail({ id }: { id: string }) {
 	const systemData = useSystemData(id)
 	const { t } = useLingui()
-	const { hiddenCharts, hostSectionOrder } = useStore($userSettings)
+	const { hiddenCharts, hostSectionOrder, chartOrder } = useStore($userSettings)
 	const showChart = (chart: SystemChart) => !hiddenCharts?.includes(chart)
 	const sectionTab = useSyncExternalStore(subscribeToSectionTab, getSectionTab)
 
@@ -124,6 +131,24 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	const swap = showChart("swap") && hasSwapData(lastStats) && (
 		<SwapChart {...coreProps} systemStats={systemStats} />
 	)
+	const cpuCards = renderChartCards(
+		[
+			{ chart: "cpu", content: cpu },
+			{ chart: "cpuPower", content: cpuPower },
+			{ chart: "load", content: load },
+			{ chart: "memory", content: memory },
+			{ chart: "swap", content: swap },
+		],
+		getChartOrder("cpu-memory", chartOrder)
+	)
+	const sensorCards = renderChartCards(
+		[
+			{ chart: "temperature", content: temperature },
+			{ chart: "fans", content: fans },
+			{ chart: "battery", content: battery },
+		],
+		getChartOrder("temperatures", chartOrder)
+	)
 	const showGpuPower = showChart("gpuPower") && hasGpuPowerData
 	const showGpuEngines = showChart("gpuEngines") && hasGpuEnginesData
 	const showGpuUsage = showChart("gpuUsage") && Object.keys(gpus).length > 0
@@ -135,6 +160,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 			hasGpuEnginesData={showGpuEngines}
 			showUsage={showGpuUsage}
 			showVram={showGpuVram}
+			order={getCustomChartOrder("gpu", chartOrder)}
 		>
 			{showGpuPower && <GpuPowerChart {...coreProps} />}
 		</GpuCharts>
@@ -143,18 +169,16 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 	const showDiskIO = showChart("diskIO")
 	const showZfsUsage = showChart("zfsUsage") && Object.values(lastStats?.z ?? {}).some((pool) => !pool.hu)
 	const showZfsIO = showChart("zfsIO") && Object.values(lastStats?.z ?? {}).some((pool) => !pool.hi)
+	const rootCards: SystemChartCard[] = [
+		{ chart: "diskUsage", content: showDiskUsage && <DiskUsageChart systemData={systemData} /> },
+		{ chart: "diskIO", content: showDiskIO && <DiskIOChart systemData={systemData} /> },
+	]
+	const extraCards = extraFsChartCards(systemData, showDiskUsage, showDiskIO)
+	const poolCards = zfsChartCards(systemData, showZfsUsage, showZfsIO)
+	const storageOrder = getCustomChartOrder("storage", chartOrder)
 	const storage = (showDiskUsage || showDiskIO || showZfsUsage || showZfsIO || hasZfs || maybeHasSmartData) && (
 		<>
-			{(showDiskUsage || showDiskIO) && (
-				<>
-					<div className={chartGrid}>
-						{showDiskUsage && <DiskUsageChart systemData={systemData} />}
-						{showDiskIO && <DiskIOChart systemData={systemData} />}
-					</div>
-					<ExtraFsCharts systemData={systemData} showUsage={showDiskUsage} showIO={showDiskIO} />
-				</>
-			)}
-			{(showZfsUsage || showZfsIO) && <ZfsCharts systemData={systemData} showUsage={showZfsUsage} showIO={showZfsIO} />}
+			<SystemChartGrids groups={[rootCards, extraCards, poolCards]} order={storageOrder} />
 			{hasZfs && <LazyZfsTable systemId={system.id} />}
 			{maybeHasSmartData && <LazySmartTable systemId={system.id} />}
 		</>
@@ -168,8 +192,13 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 		<>
 			{(bandwidth || wifi) && (
 				<div className={chartGrid}>
-					{bandwidth}
-					{wifi}
+					{renderChartCards(
+						[
+							{ chart: "bandwidth", content: bandwidth },
+							{ chart: "wifi", content: wifi },
+						],
+						getChartOrder("network", chartOrder)
+					)}
 				</div>
 			)}
 			{hasNetworkMonitors && <LazyNetworkMonitorsTable systemId={system.id} />}
@@ -183,6 +212,7 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 			configs={containerChartConfigs}
 			chartLoading={chartLoading}
 			showChart={showChart}
+			order={getChartOrder("containers", chartOrder)}
 			supportsContainersTable={supportsContainersTable}
 		/>
 	)
@@ -200,22 +230,8 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 		}
 
 		const sectionContent = {
-			temperatures: (temperature || fans || battery) && (
-				<div className={chartGrid}>
-					{temperature}
-					{fans}
-					{battery}
-				</div>
-			),
-			"cpu-memory": (cpu || cpuPower || load || memory || swap) && (
-				<div className={chartGrid}>
-					{cpu}
-					{cpuPower}
-					{load}
-					{memory}
-					{swap}
-				</div>
-			),
+			temperatures: (temperature || fans || battery) && <div className={chartGrid}>{sensorCards}</div>,
+			"cpu-memory": (cpu || cpuPower || load || memory || swap) && <div className={chartGrid}>{cpuCards}</div>,
 			gpu,
 			storage,
 			network,
@@ -297,14 +313,8 @@ export default memo(function SystemDetail({ id }: { id: string }) {
 				Icon: CpuIcon,
 				content: (cpu || cpuPower || load || memory || swap || temperature || fans || battery) && (
 					<div className={chartGrid}>
-						{cpu}
-						{cpuPower}
-						{load}
-						{memory}
-						{swap}
-						{temperature}
-						{fans}
-						{battery}
+						{cpuCards}
+						{sensorCards}
 						{temperature && pageBottomExtraMargin > 0 && <div style={{ marginBottom: pageBottomExtraMargin }} />}
 					</div>
 				),

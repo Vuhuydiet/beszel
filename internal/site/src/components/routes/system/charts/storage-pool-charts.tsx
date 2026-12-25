@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro"
 import AreaChartDefault from "@/components/charts/area-chart"
 import { decimalString, formatBytes, toFixedFloat } from "@/lib/utils"
 import type { SystemStatsRecord } from "@/types"
+import type { SystemChartCard } from "../chart-order"
 import { ChartCard } from "../chart-card"
 import { RawCapacityLabel } from "../raw-capacity-label"
 import { Unit } from "@/lib/enums"
@@ -44,7 +45,13 @@ export function ZfsPoolUsageChart({ systemData, poolName }: { systemData: System
 			empty={dataEmpty}
 			grid={grid}
 			title={`${displayName} ${t`Usage`}`}
-			description={pool.raw ? <RawCapacityLabel label={t`Raw usage of storage pool ${displayName}`} /> : t`Usage of storage pool ${displayName}`}
+			description={
+				pool.raw ? (
+					<RawCapacityLabel label={t`Raw usage of storage pool ${displayName}`} />
+				) : (
+					t`Usage of storage pool ${displayName}`
+				)
+			}
 		>
 			<AreaChartDefault
 				chartData={chartData}
@@ -115,28 +122,23 @@ export function ZfsPoolIOChart({ systemData, poolName }: { systemData: SystemDat
 	)
 }
 
-/** ZFS section: one stacked usage card per pool plus per-pool I/O cards. */
-export function ZfsCharts({
-	systemData,
-	showUsage,
-	showIO,
-}: { systemData: SystemData; showUsage: boolean; showIO: boolean }) {
-	const latest = systemData.chartData.systemStats?.at(-1)?.stats
-	const pools = latest?.z ?? {}
-	const visiblePools = Object.keys(pools)
+export function zfsChartCards(systemData: SystemData, showUsage: boolean, showIO: boolean): SystemChartCard[] {
+	const pools = systemData.chartData.systemStats.at(-1)?.stats.z ?? {}
+	return Object.keys(pools)
 		.filter((name) => (showUsage && !pools[name].hu) || (showIO && !pools[name].hi))
-		.sort((a, b) => (pools[a].n || a).localeCompare(pools[b].n || b, undefined, { numeric: true }) || a.localeCompare(b))
-	if (visiblePools.length === 0) {
-		return null
-	}
-	return (
-		<div className="grid xl:grid-cols-2 gap-4">
-			{visiblePools.map((poolName) => (
-				<div key={poolName} className="contents">
-					{showUsage && <ZfsPoolUsageChart systemData={systemData} poolName={poolName} />}
-					{showIO && <ZfsPoolIOChart systemData={systemData} poolName={poolName} />}
-				</div>
-			))}
-		</div>
-	)
+		.sort(
+			(a, b) => (pools[a].n || a).localeCompare(pools[b].n || b, undefined, { numeric: true }) || a.localeCompare(b)
+		)
+		.flatMap((poolName) => [
+			{
+				chart: "zfsUsage" as const,
+				id: `zfs-usage-${poolName}`,
+				content: showUsage && <ZfsPoolUsageChart systemData={systemData} poolName={poolName} />,
+			},
+			{
+				chart: "zfsIO" as const,
+				id: `zfs-io-${poolName}`,
+				content: showIO && <ZfsPoolIOChart systemData={systemData} poolName={poolName} />,
+			},
+		])
 }

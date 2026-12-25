@@ -15,6 +15,7 @@ import { useBrowserStorage } from "@/lib/utils"
 import type { SystemChart } from "@/lib/system-charts"
 import type { ChartData } from "@/types"
 import ContainersTable from "../../containers-table/containers-table"
+import { renderChartCards } from "./chart-order"
 import { ContainerCpuChart } from "./charts/cpu-charts"
 import { ContainerMemoryChart } from "./charts/memory-charts"
 import { ContainerNetworkChart } from "./charts/network-charts"
@@ -26,15 +27,34 @@ type ContainerChartsProps = {
 	isPodman: boolean
 	configs: ContainerChartConfigs
 	showChart: (chart: SystemChart) => boolean
+	order: SystemChart[]
 	hiddenContainers?: ReadonlySet<string>
 }
 
-function ContainerCharts({ configs, showChart, ...chartProps }: ContainerChartsProps) {
+function ContainerCharts({ configs, showChart, order, ...chartProps }: ContainerChartsProps) {
 	return (
 		<div className="grid xl:grid-cols-2 gap-4">
-			{showChart("containerCpu") && <ContainerCpuChart {...chartProps} cpuConfig={configs.cpu} />}
-			{showChart("containerMemory") && <ContainerMemoryChart {...chartProps} memoryConfig={configs.memory} />}
-			{showChart("containerNetwork") && <ContainerNetworkChart {...chartProps} networkConfig={configs.network} />}
+			{renderChartCards(
+				[
+					{
+						chart: "containerCpu",
+						content: showChart("containerCpu") && <ContainerCpuChart {...chartProps} cpuConfig={configs.cpu} />,
+					},
+					{
+						chart: "containerMemory",
+						content: showChart("containerMemory") && (
+							<ContainerMemoryChart {...chartProps} memoryConfig={configs.memory} />
+						),
+					},
+					{
+						chart: "containerNetwork",
+						content: showChart("containerNetwork") && (
+							<ContainerNetworkChart {...chartProps} networkConfig={configs.network} />
+						),
+					},
+				],
+				order
+			)}
 		</div>
 	)
 }

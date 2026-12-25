@@ -16,15 +16,68 @@ import languages from "@/lib/languages"
 import { $userSettings, defaultLayoutWidth, getUserChartTime, resetSystemChartTime } from "@/lib/stores"
 import {
 	defaultHostSectionOrder,
+	getChartOrder,
+	getCustomChartOrder,
 	getHostSectionOrder,
 	type HostSection,
 	hostSectionLabels,
 	type SystemChart,
+	type SystemChartGroup,
+	type SystemChartOrder,
 	systemChartGroups,
 } from "@/lib/system-charts"
 import { chartTimeData, currentHour12 } from "@/lib/utils"
 import type { UserSettings } from "@/types"
 import { saveSettings } from "./layout"
+
+function moveItem<T>(items: T[], index: number, offset: number) {
+	const next = [...items]
+	next[index + offset] = items[index]
+	next[index] = items[index + offset]
+	return next
+}
+
+function OrderButtons({
+	label,
+	index,
+	count,
+	disabled,
+	onMove,
+}: {
+	label: string
+	index: number
+	count: number
+	disabled: boolean
+	onMove: (offset: number) => void
+}) {
+	const { t } = useLingui()
+	return (
+		<div className="flex shrink-0 gap-1">
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon"
+				className="size-9"
+				aria-label={t`Move ${label} up`}
+				disabled={disabled || index === 0}
+				onClick={() => onMove(-1)}
+			>
+				<ArrowUpIcon className="size-4" aria-hidden="true" />
+			</Button>
+			<Button
+				type="button"
+				variant="ghost"
+				size="icon"
+				className="size-9"
+				aria-label={t`Move ${label} down`}
+				disabled={disabled || index === count - 1}
+				onClick={() => onMove(1)}
+			>
+				<ArrowDownIcon className="size-4" aria-hidden="true" />
+			</Button>
+		</div>
+	)
+}
 
 export default function SettingsProfilePage({ userSettings }: { userSettings: UserSettings }) {
 	const [isLoading, setIsLoading] = useState(false)
@@ -32,7 +85,10 @@ export default function SettingsProfilePage({ userSettings }: { userSettings: Us
 	const hiddenCharts = chartVisibilityDraft ?? userSettings.hiddenCharts ?? []
 	const [sectionOrderDraft, setSectionOrderDraft] = useState<HostSection[]>()
 	const sectionOrder = sectionOrderDraft ?? getHostSectionOrder(userSettings.hostSectionOrder)
-	const { i18n, t } = useLingui()
+	const [chartOrderDraft, setChartOrderDraft] = useState<SystemChartOrder>()
+	const chartOrder = { ...userSettings.chartOrder, ...chartOrderDraft }
+	const chartGroups = Object.keys(systemChartGroups) as SystemChartGroup[]
+	const { i18n } = useLingui()
 	const currentUserSettings = useStore($userSettings)
 	const layoutWidth = currentUserSettings.layoutWidth ?? defaultLayoutWidth
 	// without a value the hidden select submits an empty string, which would persist
@@ -46,19 +102,12 @@ export default function SettingsProfilePage({ userSettings }: { userSettings: Us
 		const data = Object.fromEntries(formData) as Partial<UserSettings>
 		if (chartVisibilityDraft) data.hiddenCharts = chartVisibilityDraft
 		if (sectionOrderDraft) data.hostSectionOrder = sectionOrderDraft
+		if (chartOrderDraft) data.chartOrder = chartOrder
 		await saveSettings(data)
 		if (getUserChartTime() !== chartTime) {
 			resetSystemChartTime()
 		}
 		setIsLoading(false)
-	}
-
-	function moveSection(index: number, offset: number) {
-		const order = [...sectionOrder]
-		const nextIndex = index + offset
-		order[index] = sectionOrder[nextIndex]
-		order[nextIndex] = sectionOrder[index]
-		setSectionOrderDraft(order)
 	}
 
 	return (
@@ -209,30 +258,13 @@ export default function SettingsProfilePage({ userSettings }: { userSettings: Us
 							return (
 								<li key={section} className="flex items-center justify-between gap-3 px-3 py-1.5 text-sm">
 									<span>{label}</span>
-									<div className="flex gap-1">
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon"
-											className="size-9"
-											aria-label={t`Move ${label} up`}
-											disabled={isLoading || index === 0}
-											onClick={() => moveSection(index, -1)}
-										>
-											<ArrowUpIcon className="size-4" aria-hidden="true" />
-										</Button>
-										<Button
-											type="button"
-											variant="ghost"
-											size="icon"
-											className="size-9"
-											aria-label={t`Move ${label} down`}
-											disabled={isLoading || index === sectionOrder.length - 1}
-											onClick={() => moveSection(index, 1)}
-										>
-											<ArrowDownIcon className="size-4" aria-hidden="true" />
-										</Button>
-									</div>
+									<OrderButtons
+										label={label}
+										index={index}
+										count={sectionOrder.length}
+										disabled={isLoading}
+										onMove={(offset) => setSectionOrderDraft(moveItem(sectionOrder, index, offset))}
+									/>
 								</li>
 							)
 						})}
@@ -240,30 +272,65 @@ export default function SettingsProfilePage({ userSettings }: { userSettings: Us
 				</div>
 				<Separator />
 				<div className="grid gap-4">
-					<h3 className="text-lg font-medium">
-						<Trans>System chart visibility</Trans>
-					</h3>
-					<div className="grid sm:grid-cols-2 gap-x-6 gap-y-4">
-						{systemChartGroups.map(({ label, charts }) => (
-							<fieldset key={Object.keys(charts)[0]} className="min-w-0 rounded-lg border px-3 pb-2">
-								<legend className="px-1 text-sm font-medium">{label()}</legend>
-								{(Object.entries(charts) as [SystemChart, () => string][]).map(([chart, chartLabel]) => (
-									<div key={chart} className="flex items-center justify-between gap-2 py-1.5">
-										<Label htmlFor={`show-chart-${chart}`}>{chartLabel()}</Label>
-										<Switch
-											id={`show-chart-${chart}`}
-											disabled={isLoading}
-											checked={!hiddenCharts.includes(chart)}
-											onCheckedChange={(checked) =>
-												setChartVisibilityDraft(
-													checked ? hiddenCharts.filter((item) => item !== chart) : [...hiddenCharts, chart]
-												)
-											}
-										/>
-									</div>
-								))}
-							</fieldset>
-						))}
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<h3 className="text-lg font-medium">
+							<Trans>System chart visibility and order</Trans>
+						</h3>
+						<Button
+							type="button"
+							variant="ghost"
+							size="sm"
+							disabled={isLoading || !chartGroups.some((group) => getCustomChartOrder(group, chartOrder))}
+							onClick={() => setChartOrderDraft(Object.fromEntries(chartGroups.map((group) => [group, []])))}
+						>
+							<Trans>Reset chart order</Trans>
+						</Button>
+					</div>
+					<div className="grid xl:grid-cols-2 gap-x-6 gap-y-4">
+						{chartGroups.map((group) => {
+							const { label, charts } = systemChartGroups[group]
+							const chartLabels: Partial<Record<SystemChart, () => string>> = charts
+							const order = getChartOrder(group, chartOrder)
+							return (
+								<fieldset key={group} className="min-w-0 rounded-lg border px-3 pb-2">
+									<legend className="px-1 text-sm font-medium">{label()}</legend>
+									<ol>
+										{order.map((chart, index) => {
+											const chartLabel = chartLabels[chart]?.() ?? chart
+											return (
+												<li key={chart} className="flex items-center justify-between gap-2 py-1">
+													<Label htmlFor={`show-chart-${chart}`}>{chartLabel}</Label>
+													<div className="flex shrink-0 items-center gap-2">
+														<Switch
+															id={`show-chart-${chart}`}
+															disabled={isLoading}
+															checked={!hiddenCharts.includes(chart)}
+															onCheckedChange={(checked) =>
+																setChartVisibilityDraft(
+																	checked ? hiddenCharts.filter((item) => item !== chart) : [...hiddenCharts, chart]
+																)
+															}
+														/>
+														<OrderButtons
+															label={chartLabel}
+															index={index}
+															count={order.length}
+															disabled={isLoading}
+															onMove={(offset) =>
+																setChartOrderDraft((draft) => ({
+																	...draft,
+																	[group]: moveItem(order, index, offset),
+																}))
+															}
+														/>
+													</div>
+												</li>
+											)
+										})}
+									</ol>
+								</fieldset>
+							)
+						})}
 					</div>
 				</div>
 				<Separator />

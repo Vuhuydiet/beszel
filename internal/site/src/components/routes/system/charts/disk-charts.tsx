@@ -2,6 +2,7 @@ import { t } from "@lingui/core/macro"
 import AreaChartDefault from "@/components/charts/area-chart"
 import { decimalString, formatBytes, toFixedFloat } from "@/lib/utils"
 import type { SystemStatsRecord } from "@/types"
+import type { SystemChartCard } from "../chart-order"
 import { ChartCard, SelectAvgMax } from "../chart-card"
 import { Unit } from "@/lib/enums"
 import DiskIoSheet from "../disk-io-sheet"
@@ -256,33 +257,20 @@ export function DiskUtilizationChart({ systemData, extraFsName }: { systemData: 
 	)
 }
 
-export function ExtraFsCharts({
-	systemData,
-	showUsage,
-	showIO,
-}: {
-	systemData: SystemData
-	showUsage: boolean
-	showIO: boolean
-}) {
-	const { systemStats } = systemData.chartData
-
-	const extraFs = systemStats?.at(-1)?.stats.efs
-
-	if (!extraFs || Object.keys(extraFs).length === 0) {
-		return null
-	}
-
-	return (
-		<div className="grid xl:grid-cols-2 gap-4">
-			{Object.keys(extraFs)
-				.sort((a, b) => a.localeCompare(b))
-				.map((extraFsName) => (
-					<div key={extraFsName} className="contents">
-						{showUsage && <DiskUsageChart systemData={systemData} extraFsName={extraFsName} />}
-						{showIO && <DiskIOChart systemData={systemData} extraFsName={extraFsName} />}
-					</div>
-				))}
-		</div>
-	)
+export function extraFsChartCards(systemData: SystemData, showUsage: boolean, showIO: boolean): SystemChartCard[] {
+	const extraFs = systemData.chartData.systemStats.at(-1)?.stats.efs ?? {}
+	return Object.keys(extraFs)
+		.sort((a, b) => a.localeCompare(b))
+		.flatMap((extraFsName) => [
+			{
+				chart: "diskUsage" as const,
+				id: `disk-usage-${extraFsName}`,
+				content: showUsage && <DiskUsageChart systemData={systemData} extraFsName={extraFsName} />,
+			},
+			{
+				chart: "diskIO" as const,
+				id: `disk-io-${extraFsName}`,
+				content: showIO && <DiskIOChart systemData={systemData} extraFsName={extraFsName} />,
+			},
+		])
 }

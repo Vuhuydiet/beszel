@@ -1,6 +1,6 @@
 import type { RecordModel } from "pocketbase"
 import type { Unit, Os, BatteryState, HourFormat, ConnectionType, ServiceStatus, ServiceSubState } from "@/lib/enums"
-import type { HostSection, SystemChart } from "@/lib/system-charts"
+import type { HostSection, SystemChart, SystemChartOrder } from "@/lib/system-charts"
 
 // global window properties
 declare global {
@@ -397,6 +397,7 @@ export interface UserSettings {
 	chartTime?: ChartTimes
 	hiddenCharts?: SystemChart[]
 	hostSectionOrder?: HostSection[]
+	chartOrder?: SystemChartOrder
 	emails?: string[]
 	webhooks?: string[]
 	unitTemp?: Unit

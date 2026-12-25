@@ -19,8 +19,8 @@ export function getHostSectionOrder(savedOrder?: HostSection[]): HostSection[] {
 	)
 }
 
-export const systemChartGroups = [
-	{
+export const systemChartGroups = {
+	temperatures: {
 		label: hostSectionLabels.temperatures,
 		charts: {
 			temperature: () => t`Temperature`,
@@ -28,7 +28,7 @@ export const systemChartGroups = [
 			battery: () => t`Battery`,
 		},
 	},
-	{
+	"cpu-memory": {
 		label: hostSectionLabels["cpu-memory"],
 		charts: {
 			cpu: () => t`CPU Usage`,
@@ -38,16 +38,16 @@ export const systemChartGroups = [
 			swap: () => t`Swap Usage`,
 		},
 	},
-	{
+	gpu: {
 		label: hostSectionLabels.gpu,
 		charts: {
+			gpuPower: () => t`GPU Power Draw`,
+			gpuEngines: () => t`GPU Engines`,
 			gpuUsage: () => t`GPU Usage`,
 			gpuVram: () => t`GPU Memory`,
-			gpuEngines: () => t`GPU Engines`,
-			gpuPower: () => t`GPU Power Draw`,
 		},
 	},
-	{
+	storage: {
 		label: hostSectionLabels.storage,
 		charts: {
 			diskUsage: () => t`Disk Usage`,
@@ -56,14 +56,14 @@ export const systemChartGroups = [
 			zfsIO: () => t`ZFS Pool I/O`,
 		},
 	},
-	{
+	network: {
 		label: hostSectionLabels.network,
 		charts: {
 			bandwidth: () => t`Bandwidth`,
 			wifi: () => t`Wi-Fi signal`,
 		},
 	},
-	{
+	containers: {
 		label: () => t`Containers`,
 		charts: {
 			containerCpu: () => t`CPU Usage`,
@@ -71,7 +71,25 @@ export const systemChartGroups = [
 			containerNetwork: () => t`Network I/O`,
 		},
 	},
-] as const
+} as const
 
+export type SystemChartGroup = keyof typeof systemChartGroups
 type ChartKeys<Group> = Group extends { charts: infer Charts } ? keyof Charts : never
-export type SystemChart = ChartKeys<(typeof systemChartGroups)[number]>
+export type SystemChart = ChartKeys<(typeof systemChartGroups)[SystemChartGroup]>
+export type SystemChartOrder = Partial<Record<SystemChartGroup, SystemChart[]>>
+
+export function getChartOrder(group: SystemChartGroup, preferences?: SystemChartOrder): SystemChart[] {
+	const charts = systemChartGroups[group].charts
+	const saved = preferences?.[group]
+	const order = Array.isArray(saved) ? saved : []
+	return [...new Set([...order, ...(Object.keys(charts) as SystemChart[])])].filter(
+		(chart) => typeof chart === "string" && Object.hasOwn(charts, chart)
+	)
+}
+
+// Keep the per-device pairing until the user reorders the chart types in that section.
+export function getCustomChartOrder(group: SystemChartGroup, preferences?: SystemChartOrder) {
+	const order = getChartOrder(group, preferences)
+	const defaultOrder = Object.keys(systemChartGroups[group].charts)
+	return order.some((chart, index) => chart !== defaultOrder[index]) ? order : undefined
+}
